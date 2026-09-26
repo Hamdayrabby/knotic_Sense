@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Plus, Search, ArrowUpDown, Trash2, Sparkles, Calendar, Building2, Loader2 } from 'lucide-react';
+import { Plus, Loader2 } from 'lucide-react';
 import api from '../services/api';
 import EmptyState from '../components/jobs/EmptyState';
 import AddJobModal from '../components/jobs/AddJobModal';
@@ -145,34 +145,29 @@ const Jobs = () => {
     if (isLoading) {
         return (
             <div className="flex items-center justify-center py-20">
-                <div className="w-8 h-8 border-4 border-knotic-border border-t-knotic-accent rounded-full animate-spin" />
+                <div className="w-6 h-6 border-2 border-knotic-border border-t-knotic-muted rounded-full animate-spin" />
             </div>
         );
     }
 
     return (
-        <div className="space-y-6">
+        <div className="max-w-[1500px] mx-auto">
             {/* Header */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
                 <div>
-                    <h1 className="text-2xl font-bold text-knotic-text">Jobs</h1>
-                    <p className="text-knotic-muted mt-1">
-                        Track and manage your job applications
+                    <h1 className="text-2xl font-semibold tracking-tight text-knotic-text">Jobs</h1>
+                    <p className="text-sm text-knotic-muted mt-1">
+                        Track and manage your applications
                     </p>
                 </div>
-                <button
-                    onClick={() => setIsModalOpen(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-knotic-accent to-purple-500 text-white font-semibold rounded-xl hover:from-knotic-hover hover:to-purple-600 transition-all shadow-lg shadow-knotic-accent/25"
-                >
-                    <Plus className="w-5 h-5" />
-                    Add Job
+                <button onClick={() => setIsModalOpen(true)} className="btn-primary">
+                    <Plus className="w-4 h-4" />
+                    Add job
                 </button>
             </div>
 
             {jobs.length === 0 ? (
-                <div className="bg-knotic-card border border-knotic-border rounded-2xl">
-                    <EmptyState onAddJob={() => setIsModalOpen(true)} />
-                </div>
+                <EmptyState onAddJob={() => setIsModalOpen(true)} />
             ) : (
                 <>
                     <JobsControls
@@ -180,8 +175,10 @@ const Jobs = () => {
                         setSearchQuery={setSearchQuery}
                         sortBy={sortBy}
                         toggleSort={toggleSort}
-                    />                    {/* Mobile Card View */}
-                    <div className="md:hidden space-y-4">
+                    />
+
+                    {/* Mobile card view */}
+                    <div className="md:hidden space-y-3">
                         {filteredJobs.map((job) => (
                             <JobCard
                                 key={job._id}
@@ -194,35 +191,16 @@ const Jobs = () => {
                         ))}
                     </div>
 
-                    {/* Desktop Table View */}
-                    <div className="hidden md:block bg-knotic-card border border-knotic-border rounded-2xl overflow-hidden">
+                    {/* Desktop table view */}
+                    <div className="hidden md:block border border-knotic-border rounded-xl overflow-hidden bg-knotic-card">
                         <table className="w-full">
                             <thead>
                                 <tr className="border-b border-knotic-border">
-                                    <th className="text-left px-6 py-4 text-sm font-semibold text-knotic-muted">
-                                        <span className="flex items-center gap-2">
-                                            <Building2 className="w-4 h-4" />
-                                            Company & Role
-                                        </span>
-                                    </th>
-                                    <th className="text-left px-6 py-4 text-sm font-semibold text-knotic-muted">
-                                        <span className="flex items-center gap-2">
-                                            <Calendar className="w-4 h-4" />
-                                            Applied
-                                        </span>
-                                    </th>
-                                    <th className="text-left px-6 py-4 text-sm font-semibold text-knotic-muted">
-                                        Status
-                                    </th>
-                                    <th className="text-center px-6 py-4 text-sm font-semibold text-knotic-muted">
-                                        <span className="flex items-center justify-center gap-2">
-                                            <Sparkles className="w-4 h-4" />
-                                            ATS Score
-                                        </span>
-                                    </th>
-                                    <th className="text-right px-6 py-4 text-sm font-semibold text-knotic-muted">
-                                        Actions
-                                    </th>
+                                    <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Company &amp; role</th>
+                                    <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Date</th>
+                                    <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Status</th>
+                                    <th className="text-center px-5 py-3 text-xs font-medium text-knotic-muted">Match</th>
+                                    <th className="w-12" />
                                 </tr>
                             </thead>
                             <tbody>
@@ -274,7 +252,7 @@ const Jobs = () => {
                     </div>
 
                     {/* Results count */}
-                    <p className="text-sm text-knotic-muted">
+                    <p className="text-[13px] text-knotic-muted mt-4">
                         Showing {filteredJobs.length} of {jobs.length} jobs
                     </p>
                 </>
@@ -302,3 +280,4 @@ const Jobs = () => {
 };
 
 export default Jobs;
+

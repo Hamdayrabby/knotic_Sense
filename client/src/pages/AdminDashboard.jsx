@@ -191,17 +191,17 @@ const AdminDashboard = () => {
   };
 
   const handleExport = (type) => {
-    const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+    const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
     window.open(`${baseURL}/admin/export/${type}`, '_blank');
   };
 
   return (
-    <div className="min-h-screen bg-knotic-bg text-knotic-text p-6">
+    <div className="max-w-[1500px] mx-auto text-knotic-text">
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-knotic-text">Admin dashboard</h1>
-          <p className="text-knotic-muted text-sm mt-1">Knotic Sense platform management</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
+          <p className="text-knotic-muted text-sm mt-1">Platform management</p>
         </div>
         <button
           onClick={() => {
@@ -210,23 +210,23 @@ const AdminDashboard = () => {
             if (tab === 'Jobs') fetchJobs(jobsPage, jobsSearch, jobsStatus);
             if (tab === 'Activity') fetchLogs(logsPage);
           }}
-          className="flex items-center gap-2 px-4 py-2 bg-knotic-card hover:bg-knotic-border border border-knotic-border rounded-xl text-sm text-knotic-muted hover:text-knotic-text transition-colors"
+          className="btn-secondary btn-sm"
         >
-          <RefreshCw size={14} className={statsLoading ? 'animate-spin' : ''} />
+          <RefreshCw size={13} className={statsLoading ? 'animate-spin' : ''} />
           Refresh
         </button>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 bg-knotic-card/50 border border-knotic-border p-1 rounded-xl w-fit mb-8">
+      <div className="flex border-b border-knotic-border mb-8">
         {TABS.map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`px-5 py-2 rounded-lg text-sm font-medium transition-colors ${
+            className={`px-4 pb-2.5 -mb-px text-sm font-medium transition-colors border-b-2 ${
               tab === t
-                ? 'bg-knotic-accent text-white shadow-sm'
-                : 'text-knotic-muted hover:text-knotic-text'
+                ? 'border-knotic-text text-knotic-text'
+                : 'border-transparent text-knotic-muted hover:text-knotic-text'
             }`}
           >
             {t}
@@ -305,3 +305,4 @@ const AdminDashboard = () => {
 };
 
 export default AdminDashboard;
+

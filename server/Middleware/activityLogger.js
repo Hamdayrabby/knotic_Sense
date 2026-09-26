@@ -1,5 +1,6 @@
 const ActivityLog = require('../Models/ActivityLog');
 
+const logger = require('../Utils/logger');
 /**
  * Creates a middleware function that logs a specific action to the ActivityLog collection.
  * Requires the authenticate middleware to have run first (req.user must be populated).
@@ -28,7 +29,7 @@ const logActivity = (action, getTarget = null) => {
           });
         } catch (err) {
           // Never block the response due to logging failure
-          console.error('[activityLogger] Failed to write log:', err.message);
+          logger.error({ err: err.message }, '[activityLogger] Failed to write log');
         }
       }
       return originalJson(body);
@@ -54,7 +55,7 @@ const writeLog = async ({ userId, userEmail, action, target, targetId, meta, ip 
       ip: ip || null,
     });
   } catch (err) {
-    console.error('[activityLogger] writeLog failed:', err.message);
+    logger.error({ err: err.message }, '[activityLogger] writeLog failed');
   }
 };
 

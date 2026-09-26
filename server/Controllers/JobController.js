@@ -6,7 +6,34 @@ const mongoose = require('mongoose');
 // @access  Private
 const getJobs = async (req, res) => {
     try {
-        const jobs = await Job.find({ user: req.user.id }).sort({ updatedAt: -1 });
+        const query = { user: req.user.id };
+        const sort = { updatedAt: -1 };
+
+        // Optional pagination: only engages when ?page is provided, so
+        // existing clients (which expect the full array) keep working
+        if (req.query.page) {
+            const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+            const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+
+            const [jobs, total] = await Promise.all([
+                Job.find(query).sort(sort).skip((page - 1) * limit).limit(limit),
+                Job.countDocuments(query)
+            ]);
+
+            return res.status(200).json({
+                success: true,
+                count: jobs.length,
+                pagination: {
+                    page,
+                    limit,
+                    total,
+                    pages: Math.ceil(total / limit) || 1
+                },
+                data: jobs
+            });
+        }
+
+        const jobs = await Job.find(query).sort(sort);
 
         res.status(200).json({
             success: true,
@@ -14,7 +41,7 @@ const getJobs = async (req, res) => {
             data: jobs
         });
     } catch (error) {
-        console.error('Error fetching jobs:', error);
+        logger.error({ err: error }, 'Error fetching jobs');
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -49,7 +76,7 @@ const getJob = async (req, res) => {
             data: job
         });
     } catch (error) {
-        console.error('Error fetching job:', error);
+        logger.error({ err: error }, 'Error fetching job');
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -82,7 +109,7 @@ const createJob = async (req, res) => {
             data: job
         });
     } catch (error) {
-        console.error('Error creating job:', error);
+        logger.error({ err: error }, 'Error creating job');
         if (error.name === 'ValidationError') {
             const messages = Object.values(error.errors).map(val => val.message);
             return res.status(400).json({
@@ -128,7 +155,7 @@ const deleteJob = async (req, res) => {
             data: {}
         });
     } catch (error) {
-        console.error('Error deleting job:', error);
+        logger.error({ err: error }, 'Error deleting job');
         if (error.kind === 'ObjectId') {
             return res.status(404).json({
                 success: false,
@@ -204,7 +231,7 @@ const updateJobStatus = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Error updating job status:', error);
+        logger.error({ err: error }, 'Error updating job status');
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -220,6 +247,7 @@ const analyzeJob = async (req, res) => {
         const { generateContentHash } = require('../Utils/contentHash');
         const User = require('../Models/User');
 
+const logger = require('../Utils/logger');
         const job = await Job.findById(req.params.id);
 
         if (!job) {
@@ -386,7 +414,7 @@ const analyzeJob = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Error analyzing job:', error);
+        logger.error({ err: error }, 'Error analyzing job');
         if (error.message.startsWith('MATCHER_')) {
             return res.status(500).json({
                 success: false,
@@ -462,7 +490,7 @@ const updateJob = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Error updating job:', error);
+        logger.error({ err: error }, 'Error updating job');
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -505,7 +533,7 @@ const exportMyJobs = async (req, res) => {
         res.setHeader('Content-Disposition', 'attachment; filename="my_job_applications.csv"');
         res.send(csv);
     } catch (error) {
-        console.error('Error exporting jobs:', error);
+        logger.error({ err: error }, 'Error exporting jobs');
         res.status(500).json({ success: false, message: 'Failed to export jobs' });
     }
 };
@@ -539,7 +567,7 @@ const generateJobCoverLetter = async (req, res) => {
             data: { coverLetter }
         });
     } catch (error) {
-        console.error('Error generating cover letter:', error);
+        logger.error({ err: error }, 'Error generating cover letter');
         res.status(500).json({
             success: false,
             message: 'Failed to generate cover letter',

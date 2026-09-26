@@ -1,0 +1,6 @@
+# pnpm 11 settings (package.json "pnpm" field is no longer read)
+onlyBuiltDependencies:
+  - mongodb-memory-server
+# mongodb-memory-server's postinstall only pre-caches the MongoDB binary —
+# it also downloads on first use, so skipping the build script is harmless.
+verifyDepsBeforeRun: false

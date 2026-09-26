@@ -1,5 +1,6 @@
 const Subscription = require('../Models/Subscription');
 
+const logger = require('../Utils/logger');
 // Quota definitions per plan
 const QUOTAS = {
   free: 3,
@@ -39,7 +40,7 @@ const checkAiQuota = async (req, res, next) => {
     req.subscription = sub;
     next();
   } catch (error) {
-    console.error('AI Quota Middleware Error:', error);
+    logger.error({ err: error }, 'AI Quota Middleware Error');
     // Fallback: don't block the request if database checks fail, but log it
     next();
   }

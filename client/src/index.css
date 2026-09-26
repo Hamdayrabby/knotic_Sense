@@ -1,64 +1,74 @@
 @import "tailwindcss";
 
+/* ─────────────────────────────────────────────────────────────
+   Knotic Sense — Design System
+   Minimal, near-monochrome, hairline borders, one restrained accent.
+   ───────────────────────────────────────────────────────────── */
+
 :root {
-  /* Light mode tokens (Default) */
-  --knotic-bg: #f8fafc;
+  /* Light mode */
+  --knotic-bg: #fafafa;
   --knotic-card: #ffffff;
-  --knotic-accent: #6366f1;
-  --knotic-hover: #4f46e5;
-  --knotic-text: #0f172a;
-  --knotic-muted: #64748b;
-  --knotic-border: #e2e8f0;
-  --knotic-error: #ef4444;
-  --knotic-success: #22c55e;
-  --knotic-card-glass: rgba(255, 255, 255, 0.7);
-  --knotic-border-glass: rgba(226, 232, 240, 0.8);
+  --knotic-subtle: #f4f4f5;
+  --knotic-accent: #4f46e5;
+  --knotic-hover: #4338ca;
+  --knotic-text: #18181b;
+  --knotic-muted: #71717a;
+  --knotic-border: #e4e4e7;
+  --knotic-error: #dc2626;
+  --knotic-success: #16a34a;
+  --knotic-warning: #d97706;
 }
 
-/* System preferences auto-dark (only applied if not manually overridden) */
 @media (prefers-color-scheme: dark) {
   :root:not(.light-mode) {
-    --knotic-bg: #0f172a;
-    --knotic-card: #1e293b;
+    --knotic-bg: #09090b;
+    --knotic-card: #101012;
+    --knotic-subtle: rgba(255, 255, 255, 0.05);
     --knotic-accent: #6366f1;
-    --knotic-hover: #4f46e5;
-    --knotic-text: #f1f5f9;
-    --knotic-muted: #94a3b8;
-    --knotic-border: #334155;
-    --knotic-card-glass: rgba(30, 41, 59, 0.6);
-    --knotic-border-glass: rgba(51, 65, 85, 0.5);
+    --knotic-hover: #818cf8;
+    --knotic-text: #ededed;
+    --knotic-muted: #8e8e96;
+    --knotic-border: #232327;
+    --knotic-error: #ef4444;
+    --knotic-success: #22c55e;
+    --knotic-warning: #f59e0b;
   }
 }
 
-/* Explicit manual override selectors */
 .dark-mode {
-  --knotic-bg: #0f172a;
-  --knotic-card: #1e293b;
+  --knotic-bg: #09090b;
+  --knotic-card: #101012;
+  --knotic-subtle: rgba(255, 255, 255, 0.05);
   --knotic-accent: #6366f1;
-  --knotic-hover: #4f46e5;
-  --knotic-text: #f1f5f9;
-  --knotic-muted: #94a3b8;
-  --knotic-border: #334155;
-  --knotic-card-glass: rgba(30, 41, 59, 0.6);
-  --knotic-border-glass: rgba(51, 65, 85, 0.5);
+  --knotic-hover: #818cf8;
+  --knotic-text: #ededed;
+  --knotic-muted: #8e8e96;
+  --knotic-border: #232327;
+  --knotic-error: #ef4444;
+  --knotic-success: #22c55e;
+  --knotic-warning: #f59e0b;
 }
 
 .light-mode {
-  --knotic-bg: #f8fafc;
+  --knotic-bg: #fafafa;
   --knotic-card: #ffffff;
-  --knotic-accent: #6366f1;
-  --knotic-hover: #4f46e5;
-  --knotic-text: #0f172a;
-  --knotic-muted: #64748b;
-  --knotic-border: #e2e8f0;
-  --knotic-card-glass: rgba(255, 255, 255, 0.7);
-  --knotic-border-glass: rgba(226, 232, 240, 0.8);
+  --knotic-subtle: #f4f4f5;
+  --knotic-accent: #4f46e5;
+  --knotic-hover: #4338ca;
+  --knotic-text: #18181b;
+  --knotic-muted: #71717a;
+  --knotic-border: #e4e4e7;
+  --knotic-error: #dc2626;
+  --knotic-success: #16a34a;
+  --knotic-warning: #d97706;
 }
 
-/* Knotic Sense - Custom Theme Map */
+/* Theme map for Tailwind utilities */
 @theme {
   --color-knotic-bg: var(--knotic-bg);
   --color-knotic-card: var(--knotic-card);
+  --color-knotic-subtle: var(--knotic-subtle);
   --color-knotic-accent: var(--knotic-accent);
   --color-knotic-hover: var(--knotic-hover);
   --color-knotic-text: var(--knotic-text);
@@ -66,101 +76,119 @@
   --color-knotic-border: var(--knotic-border);
   --color-knotic-error: var(--knotic-error);
   --color-knotic-success: var(--knotic-success);
+  --color-knotic-warning: var(--knotic-warning);
 }
 
-/* Base styles */
+/* ─── Base ─── */
+
 body {
-  @apply bg-knotic-bg text-knotic-text antialiased transition-colors duration-200;
+  @apply bg-knotic-bg text-knotic-text antialiased transition-colors duration-150;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01';
 }
 
-/* Custom scrollbar */
+h1, h2, h3, h4 {
+  letter-spacing: -0.02em;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--knotic-accent) 20%, transparent);
+}
+
+/* Scrollbar — quiet */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--color-knotic-bg);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-knotic-border);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--knotic-muted) 35%, transparent);
+  border-radius: 8px;
+  border: 3px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-knotic-muted);
+  background: color-mix(in srgb, var(--knotic-muted) 60%, transparent);
+  border: 3px solid transparent;
+  background-clip: content-box;
 }
 
-@layer utilities {
-  .animate-in {
-    animation-duration: 0.5s;
-    animation-fill-mode: both;
+/* Focus — visible, restrained */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--knotic-accent) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+/* ─── Components ─── */
+
+@layer components {
+  /* Primary action — solid ink, inverts per theme (Vercel-style) */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-knotic-text text-knotic-bg text-sm font-medium transition-opacity duration-150 hover:opacity-85 disabled:opacity-40 disabled:pointer-events-none select-none whitespace-nowrap;
   }
 
-  .fade-in {
-    animation-name: fadeIn;
+  /* Secondary action — quiet outline */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-knotic-border bg-knotic-card text-knotic-text text-sm font-medium transition-colors duration-150 hover:bg-knotic-subtle disabled:opacity-40 disabled:pointer-events-none select-none whitespace-nowrap;
   }
 
-  .slide-in-from-bottom-4 {
-    animation-name: slideInFromBottom;
+  /* Tertiary — ghost */
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-3 rounded-lg text-knotic-muted text-sm font-medium transition-colors duration-150 hover:text-knotic-text hover:bg-knotic-subtle disabled:opacity-40 disabled:pointer-events-none select-none whitespace-nowrap;
+  }
+
+  /* Small variants */
+  .btn-sm {
+    @apply h-8 px-3 text-[13px] rounded-md;
+  }
+
+  /* Form field */
+  .field {
+    @apply w-full h-10 px-3.5 rounded-lg border border-knotic-border bg-knotic-card text-knotic-text text-sm placeholder:text-knotic-muted/70 transition-colors duration-150 focus:border-knotic-accent/60 focus:ring-2 focus:ring-knotic-accent/15 disabled:opacity-50;
+  }
+
+  textarea.field {
+    @apply h-auto py-2.5 leading-relaxed;
+  }
+
+  .label {
+    @apply block text-[13px] font-medium text-knotic-text mb-1.5;
+  }
+
+  /* Hairline divider */
+  .divider {
+    @apply border-t border-knotic-border;
+  }
+
+  /* Section label — tiny caps */
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-widest text-knotic-muted;
   }
 }
+
+/* ─── Motion ─── */
 
 @keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes riseIn {
   from {
     opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes slideInFromBottom {
-  from {
-    transform: translateY(1rem);
-  }
-
-  to {
-    transform: translateY(0);
-  }
-}
-
-/* ─── Landing Page Utilities ─── */
-
-/* Animated gradient text */
-.landing-gradient-text {
-  background: linear-gradient(135deg, #6366f1, #a855f7, #6366f1);
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  animation: gradientShift 4s ease-in-out infinite;
-}
-
-@keyframes gradientShift {
-  0%, 100% { background-position: 0% center; }
-  50% { background-position: 200% center; }
-}
-
-/* Glassmorphism card */
-.landing-glass-card {
-  background: var(--knotic-card-glass);
-  border: 1px solid var(--knotic-border-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-/* Fade-up animation (triggered on scroll) */
-.landing-fade-up {
-  animation: landingFadeUp 0.7s ease-out both;
-}
-
-@keyframes landingFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -168,35 +196,26 @@ body {
   }
 }
 
-/* Floating orb animation */
-.landing-float {
-  animation: landingFloat 8s ease-in-out infinite;
+@keyframes overlayIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-.landing-float-delayed {
-  animation: landingFloat 8s ease-in-out 4s infinite;
+.fade-in {
+  animation: fadeIn 0.25s ease-out both;
 }
 
-@keyframes landingFloat {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33% { transform: translate(30px, -20px) scale(1.05); }
-  66% { transform: translate(-20px, 15px) scale(0.95); }
+.rise-in {
+  animation: riseIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Bounce indicator */
-.landing-bounce {
-  animation: landingBounce 2s ease-in-out infinite;
+.overlay-in {
+  animation: overlayIn 0.18s ease-out both;
 }
 
-@keyframes landingBounce {
-  0%, 100% { transform: translateX(-50%) translateY(0); }
-  50% { transform: translateX(-50%) translateY(8px); }
-}
-
-/* Grid background pattern */
-.landing-grid-pattern {
-  background-image:
-    linear-gradient(rgba(99, 102, 241, 0.3) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(99, 102, 241, 0.3) 1px, transparent 1px);
-  background-size: 60px 60px;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

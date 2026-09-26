@@ -1,45 +1,32 @@
-import { createElement, useState } from 'react';
-import {
-  Users, Briefcase, TrendingUp, ShieldAlert,
-  FileCheck, Percent, BarChart2, Building2, PieChart
-} from 'lucide-react';
+import { useState } from 'react';
 
 const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
 
-const StatCard = ({ icon, label, value, sub, color }) => (
-  <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl p-5 flex items-start gap-4 hover:border-knotic-border transition-all duration-300 hover:shadow-lg hover:shadow-slate-900/50">
-    <div className={`p-3 rounded-xl ${color}`}>
-      {createElement(icon, { size: 20, className: 'text-knotic-text' })}
-    </div>
-    <div>
-      <p className="text-knotic-muted text-sm">{label}</p>
-      <p className="text-knotic-text text-2xl font-bold mt-0.5">{value != null ? String(value) : '—'}</p>
-      {sub && <p className="text-knotic-muted/80 text-xs mt-1">{sub}</p>}
-    </div>
+const StatCell = ({ label, value, sub }) => (
+  <div className="bg-knotic-bg px-5 py-4">
+    <p className="eyebrow mb-2">{label}</p>
+    <p className="text-knotic-text text-2xl font-semibold tracking-tight tabular-nums">{value != null ? String(value) : '—'}</p>
+    {sub && <p className="text-knotic-muted/80 text-xs mt-1">{sub}</p>}
   </div>
 );
 
-const Skeleton = ({ className = '' }) => (
-  <div className={`animate-pulse bg-knotic-border/50 rounded-xl ${className}`} />
+const Skeleton = ({ className = '', style }) => (
+  <div className={`animate-pulse bg-knotic-subtle rounded ${className}`} style={style} />
 );
 
-const StatCardSkeleton = () => (
-  <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl p-5 flex items-start gap-4">
-    <Skeleton className="w-11 h-11 rounded-xl" />
-    <div className="flex-1">
-      <Skeleton className="h-3 w-20 mb-2" />
-      <Skeleton className="h-7 w-16 mb-1" />
-      <Skeleton className="h-2.5 w-24" />
-    </div>
+const StatCellSkeleton = () => (
+  <div className="bg-knotic-bg px-5 py-4">
+    <Skeleton className="h-2.5 w-16 mb-3" />
+    <Skeleton className="h-7 w-14" />
   </div>
 );
 
 const ChartSkeleton = () => (
-  <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl p-5">
-    <Skeleton className="h-4 w-32 mb-6" />
+  <div className="border border-knotic-border rounded-lg p-5">
+    <Skeleton className="h-3 w-32 mb-6" />
     <div className="flex items-end gap-2 h-36">
       {[40, 65, 80, 55, 90, 70, 45, 60].map((h, i) => (
-        <Skeleton key={i} className="flex-1 rounded-t-lg" style={{ height: `${h}%` }} />
+        <Skeleton key={i} className="flex-1" style={{ height: `${h}%` }} />
       ))}
     </div>
   </div>
@@ -268,18 +255,19 @@ const TopCompanies = ({ companies = [] }) => {
     <div className="space-y-3">
       {companies.map((c, i) => (
         <div key={i} className="flex items-center gap-3">
-          <span className="text-knotic-muted/80 text-xs font-mono w-4 text-right">{i + 1}</span>
+          <span className="text-knotic-muted/80 text-xs tabular-nums w-4 text-right">{i + 1}</span>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-knotic-text text-sm font-medium truncate">{c.company}</span>
-              <span className="text-knotic-muted text-xs font-medium ml-2">{c.count} jobs</span>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-knotic-text text-[13px] font-medium truncate">{c.company}</span>
+              <span className="text-knotic-muted text-xs ml-2 tabular-nums">{c.count}</span>
             </div>
-            <div className="h-1.5 bg-knotic-border/50 rounded-full overflow-hidden">
+            <div className="h-1 bg-knotic-subtle rounded-full overflow-hidden">
               <div
                  className="h-full rounded-full transition-all duration-500"
                  style={{
                    width: `${(c.count / maxCount) * 100}%`,
-                   background: `linear-gradient(90deg, #6366f1, #a78bfa)`,
+                   background: 'var(--knotic-text)',
+                   opacity: 0.6,
                  }}
               />
             </div>
@@ -296,7 +284,7 @@ const AdminStats = ({ stats, statsLoading }) => {
       <div className="space-y-8">
         {/* Skeleton stat cards */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {Array.from({ length: 6 }).map((_, i) => <StatCardSkeleton key={i} />)}
+          {Array.from({ length: 6 }).map((_, i) => <StatCellSkeleton key={i} />)}
         </div>
         {/* Skeleton charts */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -313,47 +301,36 @@ const AdminStats = ({ stats, statsLoading }) => {
 
   return (
     <div className="space-y-8">
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <StatCard icon={Users} label="Total users" value={fmt(stats.totalUsers)} color="bg-indigo-500" />
-        <StatCard icon={Briefcase} label="Total jobs" value={fmt(stats.totalJobs)} color="bg-purple-500" />
-        <StatCard
-          icon={TrendingUp}
-          label="Avg ATS score"
+      {/* Stat strip */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-px bg-knotic-border rounded-lg border border-knotic-border overflow-hidden">
+        <StatCell label="Total users" value={fmt(stats.totalUsers)} />
+        <StatCell label="Total jobs" value={fmt(stats.totalJobs)} />
+        <StatCell
+          label="Avg match"
           value={stats.avgAtsScore != null ? `${stats.avgAtsScore}%` : '—'}
-          color="bg-emerald-500"
         />
-        <StatCard
-          icon={FileCheck}
+        <StatCell
           label="Analyzed"
           value={fmt(stats.totalAnalyzed)}
           sub={`${stats.analysisRate || 0}% of all jobs`}
-          color="bg-cyan-500"
         />
-        <StatCard
-          icon={ShieldAlert}
+        <StatCell
           label="Suspended"
           value={fmt(stats.suspendedUsers)}
           sub={`${fmt(stats.activeUsersThisWeek)} active this week`}
-          color="bg-red-500"
         />
-        <StatCard
-          icon={Percent}
+        <StatCell
           label="Analysis rate"
           value={`${stats.analysisRate || 0}%`}
           sub={`${fmt(stats.totalAnalyzed)} of ${fmt(stats.totalJobs)} jobs`}
-          color="bg-amber-500"
         />
       </div>
 
       {/* Charts row 1 */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Jobs by status */}
-        <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <BarChart2 size={16} className="text-indigo-400" />
-            <h3 className="text-knotic-text font-medium text-sm">Jobs by status</h3>
-          </div>
+        <div className="border border-knotic-border rounded-lg p-5 bg-knotic-card">
+          <h3 className="eyebrow mb-4">Jobs by status</h3>
           <BarChart
             data={Object.entries(stats.jobsByStatus || {}).map(([k, v]) => ({
               status: k,
@@ -367,11 +344,8 @@ const AdminStats = ({ stats, statsLoading }) => {
         </div>
 
         {/* ATS score trend */}
-        <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <TrendingUp size={16} className="text-emerald-400" />
-            <h3 className="text-knotic-text font-medium text-sm">Avg ATS score trend (12 weeks)</h3>
-          </div>
+        <div className="border border-knotic-border rounded-lg p-5 bg-knotic-card">
+          <h3 className="eyebrow mb-4">Avg match score trend (12 weeks)</h3>
           <LineChart
             data={stats.atsTrend || []}
             labelKey="week"
@@ -384,41 +358,32 @@ const AdminStats = ({ stats, statsLoading }) => {
       {/* Charts row 2 */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Signup trend */}
-        <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl p-5 md:col-span-2">
-          <div className="flex items-center gap-2 mb-4">
-            <Users size={16} className="text-purple-400" />
-            <h3 className="text-knotic-text font-medium text-sm">User signups (last 30 days)</h3>
-          </div>
+        <div className="border border-knotic-border rounded-lg p-5 bg-knotic-card md:col-span-2">
+          <h3 className="eyebrow mb-4">User signups (last 30 days)</h3>
           <BarChart
             data={stats.signupTrend || []}
             labelKey="_id"
             valueKey="count"
-            color="#a855f7"
+            color="#818cf8"
             isDateLabel={true}
           />
         </div>
 
-        {/* Top Companies */}
-        <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <Building2 size={16} className="text-amber-400" />
-            <h3 className="text-knotic-text font-medium text-sm">Top companies</h3>
-          </div>
+        {/* Top companies */}
+        <div className="border border-knotic-border rounded-lg p-5 bg-knotic-card">
+          <h3 className="eyebrow mb-4">Top companies</h3>
           <TopCompanies companies={stats.topCompanies} />
         </div>
       </div>
 
       {/* Charts row 3 — Job creation trend */}
-      <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl p-5">
-        <div className="flex items-center gap-2 mb-4">
-          <PieChart size={16} className="text-cyan-400" />
-          <h3 className="text-knotic-text font-medium text-sm">Job applications (last 30 days)</h3>
-        </div>
+      <div className="border border-knotic-border rounded-lg p-5 bg-knotic-card">
+        <h3 className="eyebrow mb-4">Job applications (last 30 days)</h3>
         <BarChart
           data={stats.jobTrend || []}
           labelKey="_id"
           valueKey="count"
-          color="#06b6d4"
+          color="#38bdf8"
           isDateLabel={true}
         />
       </div>

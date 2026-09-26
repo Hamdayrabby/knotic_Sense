@@ -1,52 +1,36 @@
-import {
-  LogIn, Shield, Briefcase, Trash2, TrendingUp, Activity,
-  Clock, ChevronLeft, ChevronRight
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
 const fmtDateTime = (d) =>
   d ? new Date(d).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
-const ACTION_ICONS = {
-  login: LogIn,
-  register: Shield,
-  job_created: Briefcase,
-  job_updated: Briefcase,
-  job_deleted: Trash2,
-  resume_uploaded: TrendingUp,
-  resume_analyzed: TrendingUp,
-  default: Activity,
-};
-
 const Skeleton = ({ className = '' }) => (
-  <div className={`animate-pulse bg-knotic-border/50 rounded-xl ${className}`} />
+  <div className={`animate-pulse bg-knotic-subtle rounded ${className}`} />
 );
 
 const Pagination = ({ page, total, limit, onPage }) => {
   const totalPages = Math.ceil(total / limit);
   if (totalPages <= 1) return null;
   return (
-    <div className="flex items-center justify-between mt-4 text-sm text-knotic-muted">
-      <span>
+    <div className="flex items-center justify-between mt-4 text-[13px] text-knotic-muted">
+      <span className="tabular-nums">
         {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {fmt(total)}
       </span>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-1">
         <button
           disabled={page === 1}
           onClick={() => onPage(page - 1)}
-          className="p-1.5 rounded-lg hover:bg-knotic-border disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-md hover:bg-knotic-subtle hover:text-knotic-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
-          <ChevronLeft size={16} />
+          <ChevronLeft size={15} />
         </button>
-        <span className="px-3 py-1 bg-knotic-border rounded-lg text-knotic-text">
-          {page} / {totalPages}
-        </span>
+        <span className="px-2.5 tabular-nums">{page} / {totalPages}</span>
         <button
           disabled={page === totalPages}
           onClick={() => onPage(page + 1)}
-          className="p-1.5 rounded-lg hover:bg-knotic-border disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-md hover:bg-knotic-subtle hover:text-knotic-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
-          <ChevronRight size={16} />
+          <ChevronRight size={15} />
         </button>
       </div>
     </div>
@@ -62,21 +46,21 @@ const ActivityLogsTable = ({
 }) => {
   return (
     <div>
-      <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl overflow-hidden">
+      <div className="border border-knotic-border rounded-lg overflow-hidden bg-knotic-card">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-knotic-border text-knotic-muted">
-              <th className="text-left px-5 py-3 font-medium">Action</th>
-              <th className="text-left px-5 py-3 font-medium">User</th>
-              <th className="text-left px-5 py-3 font-medium">Target</th>
-              <th className="text-left px-5 py-3 font-medium">IP</th>
-              <th className="text-left px-5 py-3 font-medium">Time</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">Action</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">User</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">Target</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">IP</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">Time</th>
             </tr>
           </thead>
           <tbody>
             {logsLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
-                <tr key={i} className="border-b border-knotic-border/50">
+                <tr key={i} className="border-b border-knotic-border/60 last:border-b-0">
                   <td className="px-5 py-3"><Skeleton className="h-4 w-24" /></td>
                   <td className="px-5 py-3"><Skeleton className="h-4 w-32" /></td>
                   <td className="px-5 py-3"><Skeleton className="h-4 w-20" /></td>
@@ -86,31 +70,22 @@ const ActivityLogsTable = ({
               ))
             ) : logs.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-5 py-8 text-center text-knotic-muted/80">No activity logged yet</td>
+                <td colSpan={5} className="px-5 py-10 text-center text-[13px] text-knotic-muted">No activity logged yet</td>
               </tr>
             ) : (
-              logs.map((log) => {
-                const Icon = ACTION_ICONS[log.action] || ACTION_ICONS.default;
-                return (
-                  <tr key={log._id} className="border-b border-knotic-border/50 hover:bg-knotic-border/20 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2">
-                        <Icon size={14} className="text-indigo-400 shrink-0" />
-                        <span className="text-knotic-text">{log.action.replace(/_/g, ' ')}</span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 text-knotic-muted text-xs">{log.userEmail}</td>
-                    <td className="px-5 py-3 text-knotic-muted text-xs">{log.target || '—'}</td>
-                    <td className="px-5 py-3 text-knotic-muted/80 text-xs">{log.ip || '—'}</td>
-                    <td className="px-5 py-3 text-knotic-muted/80 text-xs">
-                      <div className="flex items-center gap-1">
-                        <Clock size={11} />
-                        {fmtDateTime(log.createdAt)}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
+              logs.map((log) => (
+                <tr key={log._id} className="border-b border-knotic-border/60 last:border-b-0 hover:bg-knotic-subtle/40 transition-colors">
+                  <td className="px-5 py-3 text-knotic-text text-[13px] capitalize">
+                    {log.action.replace(/_/g, ' ')}
+                  </td>
+                  <td className="px-5 py-3 text-knotic-muted text-xs">{log.userEmail}</td>
+                  <td className="px-5 py-3 text-knotic-muted text-xs max-w-[160px] truncate">{log.target || '—'}</td>
+                  <td className="px-5 py-3 text-knotic-muted/70 text-xs tabular-nums">{log.ip || '—'}</td>
+                  <td className="px-5 py-3 text-knotic-muted/70 text-xs tabular-nums whitespace-nowrap">
+                    {fmtDateTime(log.createdAt)}
+                  </td>
+                </tr>
+              ))
             )}
           </tbody>
         </table>

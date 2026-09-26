@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Download } from 'lucide-react';
 import { PDFViewer, PDFDownloadLink } from '@react-pdf/renderer';
@@ -14,44 +13,38 @@ const PDFViewerModal = ({ isOpen, onClose, title, document }) => {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={onClose}
-                        className="absolute inset-0 bg-knotic-bg/80 backdrop-blur-sm"
+                        className="absolute inset-0 bg-black/50"
                     />
 
-                    {/* Modal Content */}
+                    {/* Modal content */}
                     <motion.div
-                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                        initial={{ opacity: 0, scale: 0.98, y: 8 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                        className="relative w-full max-w-5xl h-[90vh] flex flex-col bg-knotic-card border border-knotic-border rounded-2xl shadow-2xl overflow-hidden"
+                        exit={{ opacity: 0, scale: 0.98, y: 8 }}
+                        transition={{ duration: 0.15 }}
+                        className="relative w-full max-w-5xl h-[90vh] flex flex-col bg-knotic-card border border-knotic-border rounded-xl shadow-xl overflow-hidden"
                     >
                         {/* Header */}
-                        <div className="flex items-center justify-between px-6 py-4 border-b border-knotic-border bg-knotic-bg/50">
-                            <h2 className="text-xl font-semibold text-knotic-text">{title}</h2>
-                            <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-between px-5 h-14 border-b border-knotic-border shrink-0">
+                            <h2 className="text-[15px] font-semibold text-knotic-text">{title}</h2>
+                            <div className="flex items-center gap-1">
                                 <PDFDownloadLink document={document} fileName={`${title.replace(/\s+/g, '_').toLowerCase()}.pdf`}>
                                     {({ loading }) => (
-                                        <button
-                                            disabled={loading}
-                                            className="px-4 py-2 bg-knotic-accent hover:bg-knotic-hover text-white rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50 font-medium"
-                                        >
-                                            <Download className="w-4 h-4" />
-                                            <span className="hidden sm:inline">{loading ? 'Preparing...' : 'Download PDF'}</span>
+                                        <button disabled={loading} className="btn-secondary btn-sm !h-8">
+                                            <Download className="w-3.5 h-3.5" />
+                                            <span className="hidden sm:inline">{loading ? 'Preparing…' : 'Download'}</span>
                                         </button>
                                     )}
                                 </PDFDownloadLink>
-                                <div className="w-px h-6 bg-knotic-border mx-2" />
-                                <button
-                                    onClick={onClose}
-                                    className="p-2 text-knotic-muted hover:text-knotic-error hover:bg-knotic-error/10 rounded-lg transition-colors"
-                                    title="Close"
-                                >
-                                    <X className="w-6 h-6" />
+                                <div className="w-px h-5 bg-knotic-border mx-1.5" />
+                                <button onClick={onClose} className="btn-ghost btn-sm !px-2" title="Close">
+                                    <X className="w-4 h-4" />
                                 </button>
                             </div>
                         </div>
 
-                        {/* Body - PDF Viewer */}
-                        <div className="flex-1 bg-gray-100 overflow-hidden rounded-b-2xl">
+                        {/* Body */}
+                        <div className="flex-1 bg-knotic-subtle overflow-hidden rounded-b-xl">
                             <PDFViewer width="100%" height="100%" className="border-none">
                                 {document}
                             </PDFViewer>

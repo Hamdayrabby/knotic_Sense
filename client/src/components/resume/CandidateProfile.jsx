@@ -1,39 +1,43 @@
-import { User as UserIcon, Mail, Phone, Link as LinkIcon } from 'lucide-react';
+import { Mail, Phone, Link as LinkIcon } from 'lucide-react';
 
 const CandidateProfile = ({ candidate }) => {
     return (
-        <div className="bg-knotic-card border border-knotic-border rounded-xl p-6">
-            <div className="flex items-center gap-4 mb-6">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-knotic-accent to-purple-600 flex items-center justify-center text-2xl font-bold text-white flex-shrink-0">
-                    {candidate?.name?.charAt(0) || <UserIcon />}
-                </div>
+        <section>
+            <h3 className="eyebrow mb-4">Profile</h3>
+
+            <div className="flex items-center gap-3.5 mb-5">
+                <span className="w-10 h-10 rounded-full bg-knotic-subtle text-knotic-text flex items-center justify-center text-sm font-semibold shrink-0">
+                    {candidate?.name?.charAt(0)?.toUpperCase() || '?'}
+                </span>
                 <div className="min-w-0">
-                    <h2 className="text-xl font-bold text-white truncate">{candidate?.name || 'Unknown Candidate'}</h2>
-                    <p className="text-sm text-knotic-muted">Parsed Profile</p>
+                    <p className="text-[15px] font-medium text-knotic-text truncate">{candidate?.name || 'Unknown candidate'}</p>
+                    <p className="text-xs text-knotic-muted">Parsed profile</p>
                 </div>
             </div>
 
-            <div className="space-y-3 text-sm">
+            <div className="space-y-2.5 text-[13px]">
                 {candidate?.email && (
-                    <div className="flex items-center gap-3 text-knotic-text">
-                        <Mail className="w-4 h-4 text-knotic-muted flex-shrink-0" />
+                    <div className="flex items-center gap-2.5 text-knotic-muted">
+                        <Mail className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                         <span className="truncate">{candidate.email}</span>
                     </div>
                 )}
                 {candidate?.phone && (
-                    <div className="flex items-center gap-3 text-knotic-text">
-                        <Phone className="w-4 h-4 text-knotic-muted flex-shrink-0" />
+                    <div className="flex items-center gap-2.5 text-knotic-muted">
+                        <Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                         <span>{candidate.phone}</span>
                     </div>
                 )}
                 {candidate?.links?.map((link, i) => (
-                    <div key={i} className="flex items-center gap-3 text-knotic-accent hover:underline overflow-hidden">
-                        <LinkIcon className="w-4 h-4 text-knotic-muted flex-shrink-0" />
-                        <a href={link} target="_blank" rel="noopener noreferrer" className="truncate">{link}</a>
+                    <div key={i} className="flex items-center gap-2.5 overflow-hidden">
+                        <LinkIcon className="w-3.5 h-3.5 text-knotic-muted shrink-0" strokeWidth={1.75} />
+                        <a href={link} target="_blank" rel="noopener noreferrer" className="text-knotic-accent hover:underline truncate">
+                            {link}
+                        </a>
                     </div>
                 ))}
             </div>
-        </div>
+        </section>
     );
 };
 

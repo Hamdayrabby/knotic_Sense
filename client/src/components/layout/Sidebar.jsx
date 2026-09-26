@@ -6,16 +6,16 @@ import {
     Briefcase,
     FileText,
     LogOut,
-    Sparkles,
     Shield,
     Settings,
     X,
     Sun,
     Moon,
-    Monitor
+    PanelLeftClose,
+    PanelLeftOpen
 } from 'lucide-react';
 
-const Sidebar = ({ isOpen, onClose }) => {
+const Sidebar = ({ isOpen, onClose, isCollapsed = false, onToggleCollapse }) => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
     const [theme, setTheme] = useTheme();
@@ -25,6 +25,15 @@ const Sidebar = ({ isOpen, onClose }) => {
         navigate('/login');
     };
 
+    // Single-button theme toggle: switches to the opposite of the resolved theme
+    const resolvedTheme =
+        theme === 'system'
+            ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : theme;
+    const toggleTheme = () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
+    const ThemeIcon = resolvedTheme === 'dark' ? Sun : Moon;
+    const themeLabel = resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+
     const navItems = [
         { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
         { to: '/jobs', icon: Briefcase, label: 'Jobs' },
@@ -32,121 +41,142 @@ const Sidebar = ({ isOpen, onClose }) => {
         { to: '/settings', icon: Settings, label: 'Settings' }
     ];
 
-    // Conditionally add admin link for admin users
     if (user?.role === 'admin') {
         navItems.push({ to: '/admin', icon: Shield, label: 'Admin' });
     }
 
     return (
-        <aside
-            className={`fixed left-0 top-0 h-screen w-64 bg-knotic-card border-r border-knotic-border flex flex-col transition-transform duration-300 z-50 
-            ${isOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}
-        >
-            {/* Logo */}
-            <div className="p-6 border-b border-knotic-border flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-knotic-accent to-purple-500 flex items-center justify-center">
-                        <Sparkles className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                        <h1 className="text-lg font-bold text-knotic-text">Knotic Sense</h1>
-                        <p className="text-xs text-knotic-muted">Job Tracker AI</p>
-                    </div>
-                </div>
-                {/* Close button on mobile */}
-                <button
+        <>
+            {/* Mobile overlay */}
+            {isOpen && (
+                <div
+                    className="fixed inset-0 bg-black/40 z-40 md:hidden fade-in"
                     onClick={onClose}
-                    className="md:hidden p-1 rounded-lg text-knotic-muted hover:bg-knotic-border hover:text-knotic-text"
-                >
-                    <X className="w-5 h-5" />
-                </button>
-            </div>
+                />
+            )}
 
-            {/* Navigation */}
-            <nav className="flex-1 p-4">
-                <ul className="space-y-2">
-                    {navItems.map((item) => (
-                        <li key={item.to}>
-                            <NavLink
-                                to={item.to}
-                                onClick={() => onClose && onClose()} // Close on click (mobile)
-                                className={({ isActive }) =>
-                                    `flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${isActive
-                                        ? 'bg-knotic-accent text-white shadow-lg shadow-knotic-accent/25'
-                                        : 'text-knotic-muted hover:bg-knotic-border hover:text-knotic-text'
-                                    }`
-                                }
-                            >
-                                <item.icon className="w-5 h-5" />
-                                <span className="font-medium">{item.label}</span>
-                            </NavLink>
-                        </li>
-                    ))}
-                </ul>
-            </nav>
-
-            {/* Theme & User & Logout */}
-            <div className="p-4 border-t border-knotic-border space-y-4">
-                {/* Theme Selector */}
-                <div className="flex items-center justify-between bg-knotic-bg border border-knotic-border rounded-xl p-1">
-                    <button
-                        onClick={() => setTheme('light')}
-                        title="Light Mode"
-                        className={`flex-1 flex items-center justify-center py-2 rounded-lg transition-all duration-200 ${
-                            theme === 'light'
-                                ? 'bg-knotic-card text-knotic-accent border border-knotic-border/50 shadow-sm'
-                                : 'text-knotic-muted hover:text-knotic-text'
-                        }`}
-                    >
-                        <Sun className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={() => setTheme('system')}
-                        title="System Preference"
-                        className={`flex-1 flex items-center justify-center py-2 rounded-lg transition-all duration-200 ${
-                            theme === 'system'
-                                ? 'bg-knotic-card text-knotic-accent border border-knotic-border/50 shadow-sm'
-                                : 'text-knotic-muted hover:text-knotic-text'
-                        }`}
-                    >
-                        <Monitor className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={() => setTheme('dark')}
-                        title="Dark Mode"
-                        className={`flex-1 flex items-center justify-center py-2 rounded-lg transition-all duration-200 ${
-                            theme === 'dark'
-                                ? 'bg-knotic-card text-knotic-accent border border-knotic-border/50 shadow-sm'
-                                : 'text-knotic-muted hover:text-knotic-text'
-                        }`}
-                    >
-                        <Moon className="w-4 h-4" />
-                    </button>
-                </div>
-
-                {/* User info */}
-                <div className="flex items-center gap-3 px-4 py-2">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-knotic-accent to-purple-500 flex items-center justify-center">
-                        <span className="text-white font-semibold text-sm">
-                            {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+            <aside
+                className={`fixed left-0 top-0 h-screen bg-knotic-bg border-r border-knotic-border flex flex-col transition-all duration-300 z-50
+                ${isOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0
+                ${isCollapsed ? 'md:w-[68px]' : 'md:w-60'} w-60`}
+            >
+                {/* Header */}
+                <div className={`h-16 flex items-center shrink-0 border-b border-knotic-border ${isCollapsed ? 'md:justify-center md:px-0 justify-between px-5' : 'justify-between px-5'}`}>
+                    <div className={`flex items-center ${isCollapsed ? 'md:gap-0 gap-2.5' : 'gap-2.5'}`}>
+                        <span
+                            className="w-6 h-6 rounded-md bg-knotic-text text-knotic-bg flex items-center justify-center text-[13px] font-bold shrink-0"
+                            title="Knotic Sense"
+                        >
+                            K
+                        </span>
+                        <span className={`text-[15px] font-semibold tracking-tight text-knotic-text whitespace-nowrap ${isCollapsed ? 'md:hidden' : ''}`}>
+                            Knotic Sense
                         </span>
                     </div>
-                    <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-knotic-text truncate">{user?.name}</p>
-                        <p className="text-xs text-knotic-muted truncate">{user?.email}</p>
-                    </div>
+
+                    {/* Close (mobile) */}
+                    <button
+                        onClick={onClose}
+                        className="md:hidden p-1.5 rounded-md text-knotic-muted hover:text-knotic-text hover:bg-knotic-subtle"
+                        aria-label="Close menu"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
                 </div>
 
-                {/* Logout button */}
-                <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-knotic-muted hover:bg-knotic-error/10 hover:text-knotic-error transition-all duration-200"
-                >
-                    <LogOut className="w-5 h-5" />
-                    <span className="font-medium">Logout</span>
-                </button>
-            </div>
-        </aside>
+                {/* Navigation */}
+                <nav className={`flex-1 pt-3 overflow-y-auto overflow-x-hidden ${isCollapsed ? 'md:px-2.5 px-3' : 'px-3'}`}>
+                    <p className={`eyebrow px-2 mb-2 ${isCollapsed ? 'md:hidden' : ''}`}>Workspace</p>
+                    <ul className="space-y-0.5">
+                        {navItems.map((item) => (
+                            <li key={item.to}>
+                                <NavLink
+                                    to={item.to}
+                                    onClick={() => onClose && onClose()}
+                                    title={isCollapsed ? item.label : undefined}
+                                    className={({ isActive }) =>
+                                        `flex items-center rounded-md transition-colors duration-150 ${isCollapsed
+                                            ? 'md:justify-center md:h-9 justify-start gap-2.5 px-2.5 h-9'
+                                            : 'gap-2.5 px-2.5 h-9'
+                                        } ${isActive
+                                            ? 'bg-knotic-subtle text-knotic-text font-medium'
+                                            : 'text-knotic-muted hover:text-knotic-text hover:bg-knotic-subtle/60'
+                                        }`
+                                    }
+                                >
+                                    <item.icon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                                    <span className={`text-sm whitespace-nowrap ${isCollapsed ? 'md:hidden' : ''}`}>{item.label}</span>
+                                </NavLink>
+                            </li>
+                        ))}
+                    </ul>
+                </nav>
+
+                {/* Bottom section */}
+                <div className={`p-3 border-t border-knotic-border space-y-0.5 shrink-0 ${isCollapsed ? 'md:px-2' : ''}`}>
+                    {/* Collapse toggle */}
+                    <button
+                        onClick={onToggleCollapse}
+                        title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                        className={`w-full hidden md:flex items-center rounded-md text-knotic-muted hover:text-knotic-text hover:bg-knotic-subtle transition-colors duration-150 ${isCollapsed
+                            ? 'justify-center h-9'
+                            : 'gap-2.5 px-2.5 h-9'
+                            }`}
+                    >
+                        {isCollapsed
+                            ? <PanelLeftOpen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                            : (
+                                <>
+                                    <PanelLeftClose className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                                    <span className="text-sm">Collapse</span>
+                                </>
+                            )}
+                    </button>
+
+                    {/* Theme toggle — single button */}
+                    <button
+                        onClick={toggleTheme}
+                        title={themeLabel}
+                        aria-label={themeLabel}
+                        className={`w-full flex items-center rounded-md text-knotic-muted hover:text-knotic-text hover:bg-knotic-subtle transition-colors duration-150 ${isCollapsed
+                            ? 'md:justify-center md:h-9 justify-start gap-2.5 px-2.5 h-9'
+                            : 'gap-2.5 px-2.5 h-9'
+                            }`}
+                    >
+                        <ThemeIcon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                        <span className={`text-sm ${isCollapsed ? 'md:hidden' : ''}`}>
+                            {resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}
+                        </span>
+                    </button>
+
+                    {/* User */}
+                    <div
+                        className={`flex items-center gap-2.5 px-2 py-1.5 ${isCollapsed ? 'md:justify-center md:px-0' : ''}`}
+                        title={isCollapsed ? (user?.name || '') : undefined}
+                    >
+                        <span className="w-7 h-7 rounded-full bg-knotic-subtle text-knotic-text flex items-center justify-center text-xs font-semibold shrink-0">
+                            {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                        </span>
+                        <p className={`text-[13px] font-medium text-knotic-text truncate leading-tight ${isCollapsed ? 'md:hidden' : ''}`}>
+                            {user?.name}
+                        </p>
+                    </div>
+
+                    {/* Logout */}
+                    <button
+                        onClick={handleLogout}
+                        title="Log out"
+                        className={`w-full flex items-center rounded-md text-knotic-muted hover:text-knotic-error hover:bg-knotic-error/[0.06] transition-colors duration-150 ${isCollapsed
+                            ? 'md:justify-center md:h-9 justify-start gap-2.5 px-2.5 h-9'
+                            : 'gap-2.5 px-2.5 h-9'
+                            }`}
+                    >
+                        <LogOut className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                        <span className={`text-sm ${isCollapsed ? 'md:hidden' : ''}`}>Log out</span>
+                    </button>
+                </div>
+            </aside>
+        </>
     );
 };
 

@@ -1,3 +1,4 @@
+const logger = require('../Utils/logger');
 const { HfInference } = require('@huggingface/inference');
 
 /**
@@ -101,7 +102,7 @@ OUTPUT JSON SCHEMA:
         try {
             parsed = JSON.parse(cleanJSON);
         } catch (e) {
-            console.error("Failed to parse LLM Feedback. Using fallback.", e);
+            logger.error({ err: e }, "Failed to parse LLM Feedback. Using fallback.");
         }
 
         // Calculate star rating and UI metadata
@@ -133,7 +134,7 @@ OUTPUT JSON SCHEMA:
             reasoning: parsed.reasoning || ''
         };
     } catch (error) {
-        console.error('Job Matcher Error:', error.message);
+        logger.error({ err: error.message }, 'Job Matcher Error');
         if (error instanceof SyntaxError) {
             throw new Error('MATCHER_PARSE_ERROR: Failed to parse match result');
         }

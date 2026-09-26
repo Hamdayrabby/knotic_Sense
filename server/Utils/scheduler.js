@@ -1,16 +1,17 @@
 const cron = require('node-cron');
 const Job = require('../Models/Job');
 const User = require('../Models/User');
+const logger = require('../Utils/logger');
 const { sendMail } = require('./mailer');
 
 /**
  * Check for pending follow-ups and notify users
  */
 const checkDailyFollowUps = async () => {
-  console.log('[Scheduler] Running daily follow-up checks...');
+  logger.info('[Scheduler] Running daily follow-up checks...');
   
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    console.log('[Scheduler] Daily check skipped: SMTP credentials not configured.');
+    logger.info('[Scheduler] Daily check skipped: SMTP credentials not configured.');
     return;
   }
 
@@ -26,7 +27,7 @@ const checkDailyFollowUps = async () => {
       status: { $nin: ['Offer', 'Rejected'] }
     }).populate('user');
 
-    console.log(`[Scheduler] Found ${jobsDue.length} follow-up reminders to send.`);
+    logger.info(`[Scheduler] Found ${jobsDue.length} follow-up reminders to send.`);
 
     for (const job of jobsDue) {
       if (!job.user || !job.user.email) continue;
@@ -46,13 +47,13 @@ const checkDailyFollowUps = async () => {
                  <p><a href="${process.env.CLIENT_URL || 'http://localhost:5173'}/jobs/${job._id}" style="display: inline-block; padding: 10px 20px; background-color: #6366f1; color: white; text-decoration: none; border-radius: 8px;">View Job Details</a></p>
                  <p>Best of luck,<br/>Knotic Sense Team</p>`
         });
-        console.log(`[Scheduler] Sent follow-up alert to ${job.user.email} for job ${job._id}`);
+        logger.info(`[Scheduler] Sent follow-up alert to ${job.user.email} for job ${job._id}`);
       } catch (mailError) {
-        console.error(`[Scheduler] Failed to send email to ${job.user?.email}:`, mailError.message);
+        logger.error({ err: mailError.message }, `[Scheduler] Failed to send email to ${job.user?.email}`);
       }
     }
   } catch (error) {
-    console.error('[Scheduler] Daily follow-up task error:', error);
+    logger.error({ err: error }, '[Scheduler] Daily follow-up task error');
   }
 };
 
@@ -60,14 +61,14 @@ const checkDailyFollowUps = async () => {
  * Initialize all cron jobs
  */
 const initScheduler = () => {
-  console.log('[Scheduler] Initializing job scheduler...');
+  logger.info('[Scheduler] Initializing job scheduler...');
 
   // 1. Run daily at 9:00 AM
   cron.schedule('0 9 * * *', checkDailyFollowUps);
 
   // Run immediately in development mock testing mode (1 minute after start)
   if (process.env.NODE_ENV === 'development') {
-    console.log('[Scheduler] Development mode detected. Scheduling a quick test run in 30 seconds...');
+    logger.info('[Scheduler] Development mode detected. Scheduling a quick test run in 30 seconds...');
     setTimeout(checkDailyFollowUps, 30000);
   }
 };

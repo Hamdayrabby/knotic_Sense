@@ -38,6 +38,46 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Incremented on password change/reset or email change.
+  // Any JWT whose payload version doesn't match is rejected (see authMiddleware).
+  tokenVersion: {
+    type: Number,
+    default: 0
+  },
+  // ── Email verification (soft gate: login allowed, banner shown) ──
+  isVerified: {
+    type: Boolean,
+    default: false
+  },
+  emailVerifyToken: {
+    type: String,
+    select: false,
+    default: null
+  },
+  emailVerifyExpires: {
+    type: Date,
+    select: false,
+    default: null
+  },
+  // ── Login brute-force protection ──
+  loginAttempts: {
+    type: Number,
+    default: 0
+  },
+  lockUntil: {
+    type: Date,
+    default: null
+  },
+  resetPasswordToken: {
+    type: String,
+    select: false,
+    default: null
+  },
+  resetPasswordExpires: {
+    type: Date,
+    select: false,
+    default: null
+  },
   resumeStructured: {
     type: Object,
     default: null
@@ -81,7 +121,8 @@ userSchema.methods.generateToken = function () {
   const payload = {
     id: this._id,
     email: this.email,
-    role: this.role
+    role: this.role,
+    tokenVersion: this.tokenVersion
   };
 
   return jwt.sign(payload, process.env.JWT_SECRET, {

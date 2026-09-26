@@ -1,4 +1,5 @@
 const Subscription = require('../Models/Subscription');
+const logger = require('../Utils/logger');
 let stripe = null;
 
 if (process.env.STRIPE_SECRET_KEY) {
@@ -22,7 +23,7 @@ const createCheckoutSession = async (req, res) => {
 
     // If Stripe is not configured, run in Developer Mock Mode
     if (!stripe) {
-      console.log(`[Billing] Stripe not configured. Running mock checkout for plan: ${plan}`);
+      logger.info(`[Billing] Stripe not configured. Running mock checkout for plan: ${plan}`);
       
       // Upgrade subscription to selected plan
       const sub = await Subscription.findOneAndUpdate(
@@ -93,7 +94,7 @@ const createCheckoutSession = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Create Checkout Session Error:', error);
+    logger.error({ err: error }, 'Create Checkout Session Error');
     res.status(500).json({ success: false, message: 'Billing server error' });
   }
 };
@@ -124,7 +125,7 @@ const createPortalSession = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Create Portal Session Error:', error);
+    logger.error({ err: error }, 'Create Portal Session Error');
     res.status(500).json({ success: false, message: 'Billing portal error' });
   }
 };
@@ -147,7 +148,7 @@ const handleWebhook = async (req, res) => {
       process.env.STRIPE_WEBHOOK_SECRET
     );
   } catch (err) {
-    console.error('Webhook signature verification failed:', err.message);
+    logger.error({ err: err.message }, 'Webhook signature verification failed');
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
@@ -210,7 +211,7 @@ const handleWebhook = async (req, res) => {
 
     res.json({ received: true });
   } catch (err) {
-    console.error('Error handling webhook event:', err);
+    logger.error({ err: err }, 'Error handling webhook event');
     res.status(500).send('Webhook handler error');
   }
 };

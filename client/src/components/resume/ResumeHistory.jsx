@@ -1,61 +1,69 @@
-import { List, XCircle, Eye } from 'lucide-react';
+import { X, Eye, FileText } from 'lucide-react';
 
 const ResumeHistory = ({ resumeHistory, resumeData, handleSelectResume, handleDeleteResume }) => {
     return (
-        <div className="bg-knotic-card border border-knotic-border rounded-xl p-6">
-            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                <List className="w-5 h-5 text-knotic-accent" />
-                History
-            </h3>
-            <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                {resumeHistory.length === 0 && (
-                    <p className="text-sm text-knotic-muted italic">No history yet.</p>
-                )}
-                {[...resumeHistory].reverse().map((resume) => {
-                    const isSelected = JSON.stringify(resumeData) === JSON.stringify(resume.structured);
-                    return (
-                        <div
-                            key={resume._id}
-                            onClick={() => handleSelectResume(resume)}
-                            className={`p-3 rounded-lg border cursor-pointer transition-all group relative ${isSelected
-                                ? 'bg-knotic-accent/10 border-knotic-accent'
-                                : 'bg-knotic-bg/50 border-knotic-border hover:border-knotic-muted'
-                                }`}
-                        >
-                            <div className="flex items-start justify-between">
-                                <div className="truncate pr-6">
-                                    <p className="text-sm font-medium text-knotic-text truncate" title={resume.fileName}>
-                                        {resume.fileName}
-                                    </p>
-                                    <p className="text-xs text-knotic-muted mt-1">
-                                        {new Date(resume.uploadedAt).toLocaleDateString()}
-                                    </p>
+        <section>
+            <div className="flex items-center justify-between mb-3">
+                <h3 className="eyebrow">History</h3>
+                <span className="text-xs text-knotic-muted tabular-nums">
+                    {resumeHistory.length} {resumeHistory.length === 1 ? 'CV' : 'CVs'}
+                </span>
+            </div>
+
+            {resumeHistory.length === 0 ? (
+                <p className="text-[13px] text-knotic-muted">No history yet.</p>
+            ) : (
+                <div className="max-h-[320px] overflow-y-auto rounded-lg border border-knotic-border bg-knotic-card divide-y divide-knotic-border">
+                    {[...resumeHistory].reverse().map((resume) => {
+                        const isSelected = JSON.stringify(resumeData) === JSON.stringify(resume.structured);
+                        return (
+                            <div
+                                key={resume._id}
+                                onClick={() => handleSelectResume(resume)}
+                                className={`group flex items-center justify-between gap-2 px-3 py-2.5 cursor-pointer transition-colors ${isSelected
+                                    ? 'bg-knotic-subtle'
+                                    : 'hover:bg-knotic-subtle/50'
+                                    }`}
+                            >
+                                <div className="min-w-0 flex items-center gap-2.5">
+                                    <FileText
+                                        className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-knotic-accent' : 'text-knotic-muted/60'}`}
+                                        strokeWidth={1.75}
+                                    />
+                                    <div className="min-w-0">
+                                        <p className={`text-[13px] font-medium truncate leading-tight ${isSelected ? 'text-knotic-text' : 'text-knotic-text/90'}`} title={resume.fileName}>
+                                            {resume.fileName}
+                                        </p>
+                                        <p className="text-xs text-knotic-muted mt-0.5 tabular-nums">
+                                            {new Date(resume.uploadedAt).toLocaleDateString()}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                                     <button
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            handleSelectResume(resume); // This will now just trigger the view modal
+                                            handleSelectResume(resume);
                                         }}
-                                        className="p-2 text-knotic-muted hover:text-knotic-accent transition-colors"
-                                        title="View CV"
+                                        className="p-1.5 text-knotic-muted hover:text-knotic-text transition-colors"
+                                        title="View details & score"
                                     >
-                                        <Eye className="w-4 h-4" />
+                                        <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
                                     </button>
                                     <button
                                         onClick={(e) => handleDeleteResume(resume._id, e)}
-                                        className="p-2 text-knotic-muted hover:text-red-500 transition-colors"
+                                        className="p-1.5 text-knotic-muted hover:text-knotic-error transition-colors"
                                         title="Delete"
                                     >
-                                        <XCircle className="w-4 h-4" />
+                                        <X className="w-3.5 h-3.5" strokeWidth={1.75} />
                                     </button>
                                 </div>
                             </div>
-                        </div>
-                    );
-                })}
-            </div>
-        </div>
+                        );
+                    })}
+                </div>
+            )}
+        </section>
     );
 };
 

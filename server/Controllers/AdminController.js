@@ -1,7 +1,9 @@
 const User = require('../Models/User');
 const Job = require('../Models/Job');
 const ActivityLog = require('../Models/ActivityLog');
+const logger = require('../Utils/logger');
 const { sendMail } = require('../Utils/mailer');
+const { notificationEmail } = require('../Utils/emailTemplates');
 
 // @desc    Get platform-wide statistics
 // @route   GET /api/admin/stats
@@ -167,7 +169,7 @@ const getStats = async (req, res) => {
             }
         });
     } catch (error) {
-        console.error('Admin getStats error:', error);
+        logger.error({ err: error }, 'Admin getStats error');
         res.status(500).json({
             success: false,
             message: 'Failed to fetch platform statistics',
@@ -233,7 +235,7 @@ const getUsers = async (req, res) => {
             }
         });
     } catch (error) {
-        console.error('Admin getUsers error:', error);
+        logger.error({ err: error }, 'Admin getUsers error');
         res.status(500).json({
             success: false,
             message: 'Failed to fetch users',
@@ -276,7 +278,7 @@ const deleteUser = async (req, res) => {
             message: `User "${user.name}" and ${deletedJobs.deletedCount} associated jobs deleted`
         });
     } catch (error) {
-        console.error('Admin deleteUser error:', error);
+        logger.error({ err: error }, 'Admin deleteUser error');
         res.status(500).json({
             success: false,
             message: 'Failed to delete user',
@@ -330,7 +332,7 @@ const getJobs = async (req, res) => {
             }
         });
     } catch (error) {
-        console.error('Admin getJobs error:', error);
+        logger.error({ err: error }, 'Admin getJobs error');
         res.status(500).json({
             success: false,
             message: 'Failed to fetch jobs',
@@ -360,7 +362,7 @@ const deleteJob = async (req, res) => {
             message: `Job "${job.position} at ${job.company}" deleted`
         });
     } catch (error) {
-        console.error('Admin deleteJob error:', error);
+        logger.error({ err: error }, 'Admin deleteJob error');
         res.status(500).json({
             success: false,
             message: 'Failed to delete job',
@@ -401,7 +403,7 @@ const toggleSuspend = async (req, res) => {
             data: { _id: user._id, isSuspended: user.isSuspended }
         });
     } catch (error) {
-        console.error('Admin toggleSuspend error:', error);
+        logger.error({ err: error }, 'Admin toggleSuspend error');
         res.status(500).json({
             success: false,
             message: 'Failed to toggle user suspension',
@@ -452,7 +454,7 @@ const updateUserRole = async (req, res) => {
             data: user
         });
     } catch (error) {
-        console.error('Admin updateUserRole error:', error);
+        logger.error({ err: error }, 'Admin updateUserRole error');
         res.status(500).json({
             success: false,
             message: 'Failed to update user role',
@@ -502,7 +504,7 @@ const exportUsers = async (req, res) => {
         res.setHeader('Content-Disposition', 'attachment; filename="knotic_users.csv"');
         res.send(toCSV(headers, rows));
     } catch (error) {
-        console.error('Admin exportUsers error:', error);
+        logger.error({ err: error }, 'Admin exportUsers error');
         res.status(500).json({ success: false, message: 'Failed to export users' });
     }
 };
@@ -531,7 +533,7 @@ const exportJobs = async (req, res) => {
         res.setHeader('Content-Disposition', 'attachment; filename="knotic_jobs.csv"');
         res.send(toCSV(headers, rows));
     } catch (error) {
-        console.error('Admin exportJobs error:', error);
+        logger.error({ err: error }, 'Admin exportJobs error');
         res.status(500).json({ success: false, message: 'Failed to export jobs' });
     }
 };
@@ -571,7 +573,7 @@ const getActivityLog = async (req, res) => {
             }
         });
     } catch (error) {
-        console.error('Admin getActivityLog error:', error);
+        logger.error({ err: error }, 'Admin getActivityLog error');
         res.status(500).json({ success: false, message: 'Failed to fetch activity log' });
     }
 };
@@ -588,16 +590,18 @@ const emailUser = async (req, res) => {
         const user = await User.findById(req.params.id).select('email name');
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
+        const emailContent = notificationEmail({ subject: subject.trim(), message: message.trim() });
+
         await sendMail({
             to: user.email,
             subject: subject.trim(),
             text: message.trim(),
-            html: `<p>${message.trim().replace(/\n/g, '<br/>')}</p>`
+            html: emailContent.html
         });
 
         res.status(200).json({ success: true, message: `Email sent to ${user.email}` });
     } catch (error) {
-        console.error('Admin emailUser error:', error);
+        logger.error({ err: error }, 'Admin emailUser error');
         res.status(500).json({ success: false, message: 'Failed to send email' });
     }
 };

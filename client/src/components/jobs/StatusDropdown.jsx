@@ -10,18 +10,16 @@ const StatusDropdown = ({ currentStatus, onStatusChange, disabled = false, onCli
     const [coords, setCoords] = useState({ top: 0, left: 0 });
     const dropdownRef = useRef(null);
 
-    // Calculate position when opening
     useEffect(() => {
         if (isOpen && dropdownRef.current) {
             const rect = dropdownRef.current.getBoundingClientRect();
             setCoords({
-                top: rect.bottom + 8, // 8px gap
+                top: rect.bottom + 6,
                 left: rect.left
             });
         }
     }, [isOpen]);
 
-    // Close on outside click and scroll
     useEffect(() => {
         const handleClickOutside = (e) => {
             if (dropdownRef.current && !dropdownRef.current.contains(e.target) && !e.target.closest('.status-dropdown-menu')) {
@@ -56,18 +54,17 @@ const StatusDropdown = ({ currentStatus, onStatusChange, disabled = false, onCli
             <button
                 onClick={() => !disabled && setIsOpen(!isOpen)}
                 disabled={disabled}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium border transition-all ${config.bg} ${config.text} ${config.border} ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-80 cursor-pointer'
+                className={`inline-flex items-center gap-2 px-2.5 h-7 rounded-md text-[13px] font-medium transition-colors ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-knotic-subtle'
                     }`}
             >
-                <span className={`w-2 h-2 rounded-full ${config.dot}`} />
-                {currentStatus}
-                <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                <span className={`w-1.5 h-1.5 rounded-full ${config.dot}`} />
+                <span className={config.text}>{currentStatus}</span>
+                <ChevronDown className={`w-3.5 h-3.5 text-knotic-muted transition-transform ${isOpen ? 'rotate-180' : ''}`} />
             </button>
 
-            {/* Portal Dropdown menu */}
             {isOpen && createPortal(
                 <div
-                    className="status-dropdown-menu fixed w-44 bg-knotic-card border border-knotic-border rounded-xl shadow-xl z-[9999] overflow-hidden"
+                    className="status-dropdown-menu fixed w-44 bg-knotic-card border border-knotic-border rounded-lg shadow-lg z-[9999] overflow-hidden overlay-in py-1"
                     style={{ top: coords.top, left: coords.left }}
                 >
                     {statuses.map((status) => {
@@ -81,14 +78,14 @@ const StatusDropdown = ({ currentStatus, onStatusChange, disabled = false, onCli
                                     e.stopPropagation();
                                     handleSelect(status);
                                 }}
-                                className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors ${isSelected
-                                    ? 'bg-knotic-accent/10 text-knotic-accent'
-                                    : 'text-knotic-text hover:bg-knotic-border'
+                                className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-[13px] transition-colors ${isSelected
+                                    ? 'text-knotic-text'
+                                    : 'text-knotic-muted hover:text-knotic-text hover:bg-knotic-subtle'
                                     }`}
                             >
-                                <span className={`w-2 h-2 rounded-full ${statusConf.dot}`} />
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusConf.dot}`} />
                                 <span className="flex-1">{status}</span>
-                                {isSelected && <Check className="w-4 h-4" />}
+                                {isSelected && <Check className="w-3.5 h-3.5 text-knotic-accent" strokeWidth={2} />}
                             </button>
                         );
                     })}

@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../Models/User');
 
+const logger = require('../Utils/logger');
 // @desc    Protect routes - Verify JWT token and authenticate user
 // @access  Private
 const authenticate = async (req, res, next) => {
@@ -46,6 +47,15 @@ const authenticate = async (req, res, next) => {
         });
       }
 
+      // Reject tokens issued before a credential change (password reset/change,
+      // email change, "log out everywhere"). The DB is the source of truth.
+      if (decoded.tokenVersion !== user.tokenVersion) {
+        return res.status(401).json({
+          success: false,
+          message: 'Your session is no longer valid. Please log in again.'
+        });
+      }
+
       // Attach user to request object
       req.user = user;
       next();
@@ -71,7 +81,7 @@ const authenticate = async (req, res, next) => {
       });
     }
   } catch (error) {
-    console.error('Authentication middleware error:', error);
+    logger.error({ err: error }, 'Authentication middleware error');
     res.status(500).json({
       success: false,
       message: 'Server error during authentication',

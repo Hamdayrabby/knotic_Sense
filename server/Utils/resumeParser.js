@@ -1,3 +1,4 @@
+const logger = require('../Utils/logger');
 const { HfInference } = require('@huggingface/inference');
 
 const systemPrompt = `
@@ -160,7 +161,7 @@ const normalizeResume = async (rawText) => {
 
     return parsed;
   } catch (error) {
-    console.error('Hugging Face API Error Details:', error.message);
+    logger.error({ err: error.message }, 'Hugging Face API Error Details');
     if (error instanceof SyntaxError) {
       throw new Error('LLM_PARSE_ERROR: Failed to parse LLM response as JSON');
     }

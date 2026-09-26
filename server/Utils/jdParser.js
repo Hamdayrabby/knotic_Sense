@@ -1,3 +1,4 @@
+const logger = require('../Utils/logger');
 const { HfInference } = require('@huggingface/inference');
 
 const extractJSON = (text) => {
@@ -63,7 +64,7 @@ OUTPUT JSON SCHEMA:
         const cleanJSON = extractJSON(text);
         return JSON.parse(cleanJSON);
     } catch (error) {
-        console.error('JD Parser Error:', error.message);
+        logger.error({ err: error.message }, 'JD Parser Error');
         throw new Error('Failed to parse Job Description');
     }
 };

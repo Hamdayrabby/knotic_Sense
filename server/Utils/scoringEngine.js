@@ -132,7 +132,12 @@ const keywordMatches = (keyword, text) => {
         // For very short terms (2-3 chars like "Go", "R", "C"), require exact word boundary
         // For longer terms, allow more flexible matching
         const escaped = escapeRegex(trimmed);
-        const regex = new RegExp(`\\b${escaped}\\b`, 'i');
+        // Use lookarounds instead of \b: \b fails for skills that START or END with
+        // non-word characters (C++, C#, F#, .NET) because there is no word-char
+        // transition at the symbol edge. Lookarounds keep identical semantics for
+        // normal words ("Java" still won't match inside "JavaScript") while
+        // allowing symbol edges to match against spaces/punctuation.
+        const regex = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i');
         return regex.test(text);
     } catch {
         // Fallback: direct case-insensitive includes for complex strings

@@ -1,32 +1,21 @@
 import { motion } from 'framer-motion';
-import { Sparkles } from 'lucide-react';
-
-const MotionDiv = motion.div;
-const MotionP = motion.p;
 
 const ScanningOverlay = () => (
-    <MotionDiv
+    <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-knotic-bg/80 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-knotic-bg/85 backdrop-blur-[2px]"
     >
-        <div className="relative">
-            <MotionDiv
-                animate={{ rotate: 360 }}
-                transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                className="w-16 h-16 border-4 border-knotic-accent border-t-transparent rounded-full"
-            />
-            <Sparkles className="absolute inset-0 m-auto w-6 h-6 text-knotic-accent" />
-        </div>
-        <MotionP
-            animate={{ opacity: [0.5, 1, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity }}
-            className="mt-4 text-knotic-accent font-medium tracking-wider"
+        <div className="w-7 h-7 rounded-full border-2 border-knotic-border border-t-knotic-muted animate-spin" />
+        <motion.p
+            animate={{ opacity: [0.45, 1, 0.45] }}
+            transition={{ duration: 1.6, repeat: Infinity }}
+            className="mt-5 eyebrow"
         >
-            ANALYZING RESUME MATCH...
-        </MotionP>
-    </MotionDiv>
+            Analyzing resume match…
+        </motion.p>
+    </motion.div>
 );
 
 export default ScanningOverlay;

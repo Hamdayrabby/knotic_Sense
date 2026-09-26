@@ -1,17 +1,17 @@
-import { useState } from 'react';
+import { useState, lazy, Suspense } from 'react';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
-import { Upload, Sparkles, AlertCircle, CheckCircle2, Loader2, Briefcase, GraduationCap, List } from 'lucide-react';
+import { Upload, AlertCircle, CheckCircle2, Loader2, FileText } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import ScoreGauge from '../components/job-details/ScoreGauge';
 import ResumeUploader from '../components/resume/ResumeUploader';
 import ResumeHistory from '../components/resume/ResumeHistory';
 import CandidateProfile from '../components/resume/CandidateProfile';
 import AtsReadiness from '../components/resume/AtsReadiness';
-import PDFViewerModal from '../components/ui/PDFViewerModal';
-import ResumePDF from '../components/resume/ResumePDF';
-import { FileText } from 'lucide-react';
+import { FileText as FileTextIcon } from 'lucide-react';
+
+// @react-pdf/renderer is ~1.3MB — only load it if the user opens the PDF viewer
+const ResumePdfModal = lazy(() => import('../components/resume/ResumePdfModal'));
 
 const MotionDiv = motion.div;
 
@@ -20,26 +20,33 @@ const Resume = () => {
     const [file, setFile] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
     const [isCalculating, setIsCalculating] = useState(false);
-    const [activeTab, setActiveTab] = useState('overview'); // overview, skills, experience, education
-    const [activeResumeId, setActiveResumeId] = useState(null); // Track which resume is currently selected
+    const [activeTab, setActiveTab] = useState('overview');
+    const [activeResumeId, setActiveResumeId] = useState(null);
     const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
-    const [viewHistoryResume, setViewHistoryResume] = useState(null);
+    // Which historical CV is being viewed (null = the current/default one)
+    const [viewedResumeId, setViewedResumeId] = useState(null);
 
-    // Resume Data Access
-    const resumeData = user?.resumeStructured || null;
-    const analysisData = resumeData?._analysis || null;
     let resumeHistory = user?.resumes || [];
 
-    // Backward compatibility for users who uploaded before the `resumes` array feature
+    const viewedHistoryItem = viewedResumeId
+        ? resumeHistory.find(r => r._id === viewedResumeId) || null
+        : null;
+
+    // Effective resume being displayed: viewed history item, else current
+    const resumeData = viewedHistoryItem
+        ? viewedHistoryItem.structured
+        : (user?.resumeStructured || null);
+    const analysisData = resumeData?._analysis || null;
+    const isViewingHistory = !!viewedHistoryItem;
+
     if (resumeHistory.length === 0 && resumeData) {
         resumeHistory = [{
             _id: 'legacy-resume',
-            fileName: 'Previous Upload',
+            fileName: 'Previous upload',
             structured: resumeData,
             uploadedAt: user?.updatedAt || new Date()
         }];
     }
-
 
     const handleDeleteResume = async (resumeId, e) => {
         e.stopPropagation();
@@ -47,19 +54,20 @@ const Resume = () => {
 
         try {
             const res = await api.delete(`/resume/${resumeId}`);
-            // Update local user state with new history
             const updatedResumes = res.data.data;
             const updatedUser = { ...user, resumes: updatedResumes };
 
-            // If we deleted the "current" resume, we might want to revert to the latest one or clear it
-            // As a simple fix: if resumes is empty, clear resumeStructured. 
             if (resumeId === 'legacy-resume' || updatedResumes.length === 0) {
                 updatedUser.resumeStructured = null;
                 updatedUser.resumes = updatedResumes;
             } else if (JSON.stringify(user.resumeStructured) === JSON.stringify(resumeHistory.find(r => r._id === resumeId)?.structured)) {
-                // We deleted the currently viewed one. Switch to the latest remaining.
                 const latest = updatedResumes[updatedResumes.length - 1];
                 updatedUser.resumeStructured = latest.structured;
+            }
+
+            // If the deleted CV was being viewed, fall back to the current one
+            if (viewedResumeId === resumeId) {
+                setViewedResumeId(null);
             }
 
             setUser(updatedUser);
@@ -71,10 +79,11 @@ const Resume = () => {
         }
     };
 
+    // Load a historical CV into the main view (info + tabs + score)
     const handleSelectResume = (resume) => {
-        // Just view the historical CV, do not edit the current active CV
-        setViewHistoryResume(resume.structured);
-        setIsPdfModalOpen(true);
+        setViewedResumeId(resume._id);
+        setActiveTab('overview');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const handleFileChange = (e) => {
@@ -103,19 +112,17 @@ const Resume = () => {
             });
 
             const { structured, history } = response.data.data;
-
-            // The newly uploaded resume is the last one in the history array
             const newResume = history[history.length - 1];
 
             const updatedUser = { ...user, resumeStructured: structured, resumes: history };
             setUser(updatedUser);
             setActiveResumeId(newResume._id);
+            setViewedResumeId(null); // new upload becomes the current CV
             localStorage.setItem('knotic_user', JSON.stringify(updatedUser));
 
             setFile(null);
-            toast.success('Resume parsed successfully!');
+            toast.success('Resume parsed successfully');
 
-            // Auto-trigger scoring for the new resume explicitly
             handleCalculateScore(newResume._id);
 
         } catch (error) {
@@ -129,39 +136,37 @@ const Resume = () => {
 
     const handleCalculateScore = async (overrideResumeId = null) => {
         setIsCalculating(true);
-        const toastId = toast.loading('Analyzing Resume Strength...');
+        const toastId = toast.loading('Analyzing resume strength…');
         try {
-            const targetId = overrideResumeId || activeResumeId;
-            // Pass the active resume ID to score a specific history item
+            // Score whichever CV is being viewed; fall back to last uploaded
+            const targetId = overrideResumeId || viewedResumeId || activeResumeId;
             const res = await api.post('/resume/score', { resumeId: targetId });
 
-            // The backend now returns the updated history list. Update the user context.
             const updatedUser = { ...user };
 
             if (res.data.history) {
                 updatedUser.resumes = res.data.history;
 
-                // If we are looking at a specific history item, update the view to its newly scored version
                 if (targetId && targetId !== 'legacy-resume') {
                     const scoredCV = res.data.history.find(r => r._id === targetId);
-                    if (scoredCV) {
+                    // When viewing a historical CV, its updated structured data (with the
+                    // new _analysis) flows through user.resumes — don't touch resumeStructured
+                    if (scoredCV && viewedResumeId !== targetId) {
                         updatedUser.resumeStructured = scoredCV.structured;
                     }
                 } else if (res.data.resumeStructured) {
-                    // We were looking at the default/legacy one
                     updatedUser.resumeStructured = res.data.resumeStructured;
                 } else {
                     updatedUser.resumeStructured = { ...user.resumeStructured, _analysis: res.data.data };
                 }
             } else {
-                // Fallback if backend didn't send history
                 updatedUser.resumeStructured = { ...user.resumeStructured, _analysis: res.data.data };
             }
 
             setUser(updatedUser);
-            localStorage.setItem('knotic_user', JSON.stringify(updatedUser)); // Persist
+            localStorage.setItem('knotic_user', JSON.stringify(updatedUser));
 
-            toast.success('Analysis Complete!', { id: toastId });
+            toast.success('Analysis complete', { id: toastId });
         } catch (err) {
             console.error(err);
             toast.error('Scoring failed', { id: toastId });
@@ -182,61 +187,83 @@ const Resume = () => {
     }
 
     return (
-        <div className="max-w-7xl mx-auto space-y-8 p-4 md:p-8">
-            {/* Header Area */}
-            <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
+        <div className="max-w-[1500px] mx-auto">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row gap-4 justify-between items-start md:items-center mb-10">
                 <div>
-                    <h1 className="text-3xl font-bold text-knotic-text mb-2">Resume Profile</h1>
-                    <p className="text-knotic-muted">Managed parsed data and AI insights</p>
+                    <h1 className="text-2xl font-semibold tracking-tight text-knotic-text mb-1">Resume</h1>
+                    <p className="text-sm text-knotic-muted">Parsed data and AI insights for your CV</p>
                 </div>
 
-                {/* Re-upload small button */}
-                <div className="relative">
-                    <input
-                        type="file"
-                        accept=".pdf"
-                        onChange={(e) => {
-                            handleFileChange(e);
-                            // Automatically trigger upload logic if file selected?
-                            // For now just set state, user must click upload if we had a dedicated button, 
-                            // but here we might want immediate action or a confirmation modal.
-                            // Let's keep it simple: Select file -> show preview -> Click "Update Resume"
-                            if (e.target.files[0]) toast('File selected. Click "Update" to process.');
-                        }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                    />
-                    <button className="bg-knotic-card hover:bg-knotic-border border border-knotic-border text-knotic-text px-4 py-2 rounded-lg flex items-center gap-2 transition-colors">
-                        <Upload className="w-4 h-4" />
-                        {file ? file.name : 'Update Resume'}
+                <div className="flex items-center gap-2">
+                    <label className="btn-secondary cursor-pointer">
+                        <input
+                            type="file"
+                            accept=".pdf"
+                            onChange={(e) => {
+                                handleFileChange(e);
+                                if (e.target.files[0]) toast('File selected — click Analyze to process.');
+                            }}
+                            className="hidden"
+                        />
+                        <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        Update resume
+                    </label>
+
+                    <button onClick={() => setIsPdfModalOpen(true)} className="btn-secondary">
+                        <FileText className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        View PDF
                     </button>
+
+                    {file && (
+                        <button
+                            onClick={handleUpload}
+                            disabled={isUploading}
+                            className="btn-primary"
+                        >
+                            {isUploading ? (
+                                <>
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                    Processing…
+                                </>
+                            ) : (
+                                'Analyze CV'
+                            )}
+                        </button>
+                    )}
                 </div>
-                
-                {resumeData && (
-                    <button 
-                        onClick={() => setIsPdfModalOpen(true)}
-                        className="bg-knotic-card hover:bg-knotic-border border border-knotic-border text-knotic-text px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
-                    >
-                        <FileText className="w-4 h-4 text-purple-500" />
-                        View / Export PDF
-                    </button>
-                )}
-                {file && (
-                    <button
-                        onClick={handleUpload}
-                        disabled={isUploading}
-                        className="bg-knotic-accent hover:bg-knotic-hover text-white px-6 py-2 rounded-lg font-semibold flex items-center gap-2 animate-pulse"
-                    >
-                        {isUploading ? <Loader2 className="animate-spin w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
-                        Analyze CV
-                    </button>
-                )}
             </div>
 
-            {/* Main Content Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            {file && (
+                <div className="mb-8 flex items-center gap-2 text-[13px] text-knotic-muted px-3.5 py-2.5 rounded-lg border border-knotic-border bg-knotic-card w-fit">
+                    <FileText className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                    Ready to process: <span className="text-knotic-text font-medium">{file.name}</span>
+                </div>
+            )}
 
-                {/* LEFT SIDEBAR: History & Profile (4 Cols) */}
-                <div className="lg:col-span-4 space-y-6">
+            {/* Viewing a historical CV banner */}
+            {isViewingHistory && (
+                <div className="mb-8 flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-lg border border-knotic-accent/30 bg-knotic-accent/[0.06]">
+                    <p className="text-[13px] text-knotic-text truncate">
+                        Viewing history: <span className="font-medium">{viewedHistoryItem.fileName}</span>
+                        {analysisData?.overallScore != null && (
+                            <span className="text-knotic-muted"> · ATS score {analysisData.overallScore}%</span>
+                        )}
+                    </p>
+                    <button
+                        onClick={() => setViewedResumeId(null)}
+                        className="text-[13px] font-medium text-knotic-accent hover:underline shrink-0"
+                    >
+                        Back to current CV
+                    </button>
+                </div>
+            )}
+
+            {/* Main grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+
+                {/* LEFT */}
+                <div className="lg:col-span-4 space-y-10">
                     <ResumeHistory
                         resumeHistory={resumeHistory}
                         resumeData={resumeData}
@@ -253,16 +280,15 @@ const Resume = () => {
                     />
                 </div>
 
-                {/* Right: Detailed Tabs (8 Cols) */}
+                {/* RIGHT */}
                 <div className="lg:col-span-8">
-                    {/* Tabs Navigation */}
-                    <div className="flex border-b border-knotic-border mb-6 overflow-x-auto">
+                    <div className="flex border-b border-knotic-border mb-8 overflow-x-auto">
                         {['overview', 'skills', 'experience', 'education'].map((tab) => (
                             <button
                                 key={tab}
                                 onClick={() => setActiveTab(tab)}
-                                className={`px-6 py-3 font-medium text-sm transition-colors border-b-2 capitalize whitespace-nowrap ${activeTab === tab
-                                    ? 'border-knotic-accent text-knotic-text'
+                                className={`px-4 pb-2.5 -mb-px text-sm font-medium transition-colors border-b-2 capitalize whitespace-nowrap ${activeTab === tab
+                                    ? 'border-knotic-text text-knotic-text'
                                     : 'border-transparent text-knotic-muted hover:text-knotic-text'
                                     }`}
                             >
@@ -271,163 +297,164 @@ const Resume = () => {
                         ))}
                     </div>
 
-                    <div className="min-h-[400px]">
-                        {/* OVERVIEW TAB */}
+                    <div className="min-h-[400px]" key={activeTab}>
                         {activeTab === 'overview' && (
-                            <MotionDiv initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+                            <MotionDiv initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-10 fade-in">
                                 {analysisData ? (
                                     <>
-                                        {/* Suggested Jobs */}
-                                        <div className="bg-knotic-card border border-knotic-border rounded-xl p-6">
-                                            <h3 className="text-lg font-semibold text-knotic-text mb-4 flex items-center gap-2">
-                                                <Briefcase className="w-5 h-5 text-knotic-accent" />
-                                                Suggested Roles
-                                            </h3>
-                                            <div className="flex flex-wrap gap-2">
-                                                {analysisData.suggestedJobs?.map((job, i) => (
-                                                    <span key={i} className="px-3 py-1 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 text-sm">
-                                                        {job}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                            {/* Strengths */}
-                                            <div className="bg-knotic-card border border-knotic-border rounded-xl p-6">
-                                                <h3 className="font-semibold text-emerald-400 mb-4 flex items-center gap-2">
-                                                    <CheckCircle2 className="w-4 h-4" /> Top Strengths
-                                                </h3>
-                                                <ul className="space-y-2">
-                                                    {analysisData.strengths?.map((item, i) => (
-                                                        <li key={i} className="text-sm text-knotic-text flex items-start gap-2">
-                                                            <span className="text-emerald-500 mt-1">•</span> {item}
-                                                        </li>
+                                        {analysisData.suggestedJobs?.length > 0 && (
+                                            <section>
+                                                <h3 className="eyebrow mb-4">Suggested roles</h3>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {analysisData.suggestedJobs.map((job, i) => (
+                                                        <span key={i} className="px-2.5 py-1 rounded-md bg-knotic-subtle text-[13px] text-knotic-text">
+                                                            {job}
+                                                        </span>
                                                     ))}
-                                                </ul>
-                                            </div>
-
-                                            {/* Improvements */}
-                                            <div className="bg-knotic-card border border-knotic-border rounded-xl p-6">
-                                                <h3 className="font-semibold text-amber-400 mb-4 flex items-center gap-2">
-                                                    <AlertCircle className="w-4 h-4" /> Focus Areas
-                                                </h3>
-                                                <ul className="space-y-2">
-                                                    {analysisData.improvements?.map((item, i) => (
-                                                        <li key={i} className="text-sm text-knotic-text flex items-start gap-2">
-                                                            <span className="text-amber-500 mt-1">•</span> {item}
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        </div>
-
-                                        {/* Summary text */}
-                                        <div className="bg-knotic-card border border-knotic-border rounded-xl p-6">
-                                            <h3 className="font-semibold text-knotic-text mb-2">Professional Summary</h3>
-                                            <p className="text-knotic-muted leading-relaxed italic">
-                                                "{analysisData.summary}"
-                                            </p>
-                                        </div>
-                                    </>
-                                ) : (
-                                    <div className="text-center py-12 text-knotic-muted">
-                                        <Sparkles className="w-12 h-12 mx-auto mb-4 opacity-20" />
-                                        <p>Run the analysis to see AI insights.</p>
-                                    </div>
-                                )}
-                            </MotionDiv>
-                        )}
-
-                        {/* SKILLS TAB */}
-                        {activeTab === 'skills' && (
-                            <MotionDiv initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="bg-knotic-card border border-knotic-border rounded-xl p-6 space-y-8">
-                                {resumeData?.skills ? (
-                                    <>
-                                        {Object.entries(resumeData.skills).map(([category, items]) => (
-                                            items && items.length > 0 && (
-                                                <div key={category}>
-                                                    <h3 className="text-sm font-semibold text-knotic-muted uppercase tracking-wider mb-3">{category}</h3>
-                                                    <div className="flex flex-wrap gap-2">
-                                                        {items.map((skill, i) => (
-                                                            <span key={i} className="px-3 py-1.5 rounded-md bg-knotic-bg border border-knotic-border text-sm text-knotic-text hover:border-knotic-accent transition-colors">
-                                                                {skill}
-                                                            </span>
-                                                        ))}
-                                                    </div>
                                                 </div>
-                                            )
-                                        ))}
+                                            </section>
+                                        )}
+
+                                        <section className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                                            <div>
+                                                <h3 className="text-[13px] font-medium text-knotic-text mb-3 inline-flex items-center gap-1.5">
+                                                    Top strengths
+                                                    <CheckCircle2 className="w-3.5 h-3.5 text-knotic-success" strokeWidth={1.75} />
+                                                </h3>
+                                                <ul className="space-y-2.5">
+                                                    {analysisData.strengths?.map((item, i) => (
+                                                        <li key={i} className="text-sm text-knotic-muted leading-relaxed flex gap-2.5">
+                                                            <span className="w-1 h-1 rounded-full bg-knotic-muted mt-2 shrink-0" />
+                                                            {item}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+
+                                            <div>
+                                                <h3 className="text-[13px] font-medium text-knotic-text mb-3 inline-flex items-center gap-1.5">
+                                                    Focus areas
+                                                    <AlertCircle className="w-3.5 h-3.5 text-knotic-warning" strokeWidth={1.75} />
+                                                </h3>
+                                                <ul className="space-y-2.5">
+                                                    {analysisData.improvements?.map((item, i) => (
+                                                        <li key={i} className="text-sm text-knotic-muted leading-relaxed flex gap-2.5">
+                                                            <span className="w-1 h-1 rounded-full bg-knotic-warning mt-2 shrink-0" />
+                                                            {item}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        </section>
+
+                                        {analysisData.summary && (
+                                            <section className="pt-8 border-t border-knotic-border">
+                                                <h3 className="eyebrow mb-4">Professional summary</h3>
+                                                <p className="text-[15px] leading-relaxed text-knotic-muted">{analysisData.summary}</p>
+                                            </section>
+                                        )}
                                     </>
                                 ) : (
-                                    <p className="text-knotic-muted">No skills parsed.</p>
+                                    <div className="rounded-xl border border-dashed border-knotic-border p-10 text-center">
+                                        <h3 className="text-base font-medium text-knotic-text mb-2">No analysis yet</h3>
+                                        <p className="text-sm text-knotic-muted leading-relaxed max-w-sm mx-auto">
+                                            Run the ATS analysis to see AI insights about your resume.
+                                        </p>
+                                    </div>
                                 )}
                             </MotionDiv>
                         )}
 
-                        {/* EXPERIENCE TAB */}
+                        {activeTab === 'skills' && (
+                            <MotionDiv initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-9 fade-in">
+                                {resumeData?.skills ? (
+                                    Object.entries(resumeData.skills).map(([category, items]) => (
+                                        items && items.length > 0 && (
+                                            <div key={category}>
+                                                <h3 className="eyebrow mb-4">{category}</h3>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {items.map((skill, i) => (
+                                                        <span key={i} className="px-2.5 py-1 rounded-md bg-knotic-subtle text-[13px] text-knotic-text">
+                                                            {skill}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )
+                                    ))
+                                ) : (
+                                    <p className="text-sm text-knotic-muted">No skills parsed.</p>
+                                )}
+                            </MotionDiv>
+                        )}
+
                         {activeTab === 'experience' && (
-                            <MotionDiv initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-                                {resumeData?.experience?.map((role, i) => (
-                                    <div key={i} className="bg-knotic-card border border-knotic-border rounded-xl p-6 relative">
-                                        <div className="absolute left-0 top-6 w-1 h-8 bg-knotic-accent rounded-r-full"></div>
-                                        <div className="pl-4">
-                                            <div className="flex justify-between items-start mb-2">
-                                                <h3 className="text-lg font-bold text-knotic-text">{role.role}</h3>
-                                                <span className="text-sm font-medium text-knotic-accent bg-knotic-accent/10 px-2 py-1 rounded">
-                                                    {role.duration || 'Date Unknown'}
-                                                </span>
+                            <MotionDiv initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fade-in">
+                                {resumeData?.experience?.length > 0 ? (
+                                    <div className="divide-y divide-knotic-border">
+                                        {resumeData.experience.map((role, i) => (
+                                            <div key={i} className="py-6 first:pt-0 last:pb-0">
+                                                <div className="flex justify-between items-start gap-4 mb-1">
+                                                    <h3 className="text-[15px] font-semibold text-knotic-text">{role.role}</h3>
+                                                    <span className="text-xs text-knotic-muted whitespace-nowrap tabular-nums pt-1">
+                                                        {role.duration || 'Date unknown'}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[13px] text-knotic-muted mb-4">{role.company}</p>
+                                                <ul className="space-y-2">
+                                                    {role.details?.map((detail, j) => (
+                                                        <li key={j} className="text-sm text-knotic-muted leading-relaxed flex gap-2.5">
+                                                            <span className="w-1 h-1 rounded-full bg-knotic-border mt-2 shrink-0" />
+                                                            {detail}
+                                                        </li>
+                                                    ))}
+                                                </ul>
                                             </div>
-                                            <p className="text-knotic-muted font-medium mb-4">{role.company}</p>
-                                            <ul className="space-y-2">
-                                                {role.details?.map((detail, j) => (
-                                                    <li key={j} className="text-sm text-knotic-text/80 pl-4 border-l-2 border-knotic-border leading-relaxed">
-                                                        {detail}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
+                                        ))}
                                     </div>
-                                )) || <p className="text-knotic-muted">No experience found.</p>}
+                                ) : (
+                                    <p className="text-sm text-knotic-muted">No experience found.</p>
+                                )}
                             </MotionDiv>
                         )}
 
-                        {/* EDUCATION TAB */}
                         {activeTab === 'education' && (
-                            <MotionDiv initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-                                {resumeData?.education?.map((edu, i) => (
-                                    <div key={i} className="bg-knotic-card border border-knotic-border rounded-xl p-6 flex items-start gap-4">
-                                        <div className="w-12 h-12 rounded-lg bg-knotic-bg flex items-center justify-center flex-shrink-0">
-                                            <GraduationCap className="w-6 h-6 text-knotic-muted" />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-lg font-bold text-knotic-text">{edu.institution}</h3>
-                                            <p className="text-knotic-text">{edu.degree} {edu.field ? `in ${edu.field}` : ''}</p>
-                                            <div className="flex gap-4 mt-2 text-sm text-knotic-muted">
-                                                <span>{edu.start} - {edu.end || 'Present'}</span>
-                                                {edu.gpa && <span>GPA: {edu.gpa}</span>}
+                            <MotionDiv initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fade-in">
+                                {resumeData?.education?.length > 0 ? (
+                                    <div className="divide-y divide-knotic-border">
+                                        {resumeData.education.map((edu, i) => (
+                                            <div key={i} className="py-6 first:pt-0 last:pb-0">
+                                                <h3 className="text-[15px] font-semibold text-knotic-text mb-1">{edu.institution}</h3>
+                                                <p className="text-sm text-knotic-muted">
+                                                    {edu.degree}{edu.field ? ` in ${edu.field}` : ''}
+                                                </p>
+                                                <div className="flex gap-4 mt-2 text-xs text-knotic-muted tabular-nums">
+                                                    <span>{edu.start} – {edu.end || 'Present'}</span>
+                                                    {edu.gpa && <span>GPA: {edu.gpa}</span>}
+                                                </div>
                                             </div>
-                                        </div>
+                                        ))}
                                     </div>
-                                )) || <p className="text-knotic-muted">No education found.</p>}
+                                ) : (
+                                    <p className="text-sm text-knotic-muted">No education found.</p>
+                                )}
                             </MotionDiv>
                         )}
-
                     </div>
                 </div>
             </div>
 
-            <PDFViewerModal
-                isOpen={isPdfModalOpen}
-                onClose={() => {
-                    setIsPdfModalOpen(false);
-                    setTimeout(() => setViewHistoryResume(null), 300); // Clear after animation
-                }}
-                title="Resume PDF Viewer"
-                document={<ResumePDF data={viewHistoryResume || resumeData} />}
-            />
+            <Suspense fallback={null}>
+                <ResumePdfModal
+                    isOpen={isPdfModalOpen}
+                    onClose={() => setIsPdfModalOpen(false)}
+                    title={isViewingHistory ? viewedHistoryItem.fileName : 'Resume PDF'}
+                    data={resumeData}
+                />
+            </Suspense>
         </div>
     );
 };
 
 export default Resume;
+

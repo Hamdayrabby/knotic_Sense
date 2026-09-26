@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Sparkles, Mail, Lock, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 const Login = () => {
     const [email, setEmail] = useState('');
@@ -30,104 +30,93 @@ const Login = () => {
     };
 
     return (
-        <div className="min-h-screen bg-knotic-bg flex items-center justify-center p-4">
-            {/* Background gradient */}
-            <div className="absolute inset-0 bg-gradient-to-br from-knotic-accent/10 via-transparent to-purple-500/10 pointer-events-none" />
-
-            <div className="w-full max-w-md relative">
+        <div className="min-h-screen bg-knotic-bg flex items-center justify-center px-4">
+            <div className="w-full max-w-sm">
                 {/* Logo */}
-                <div className="text-center mb-8">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-knotic-accent to-purple-500 shadow-lg shadow-knotic-accent/25 mb-4">
-                        <Sparkles className="w-8 h-8 text-white" />
+                <Link to="/" className="flex items-center justify-center gap-2.5 mb-10">
+                    <span className="w-7 h-7 rounded-md bg-knotic-text text-knotic-bg flex items-center justify-center text-sm font-bold">K</span>
+                    <span className="text-lg font-semibold tracking-tight text-knotic-text">Knotic Sense</span>
+                </Link>
+
+                <div className="mb-8 text-center">
+                    <h1 className="text-xl font-semibold tracking-tight text-knotic-text mb-1">Welcome back</h1>
+                    <p className="text-sm text-knotic-muted">Sign in to continue to your workspace</p>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div>
+                        <label htmlFor="email" className="label">Email</label>
+                        <input
+                            id="email"
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            required
+                            autoComplete="email"
+                            className="field"
+                        />
                     </div>
-                    <h1 className="text-2xl font-bold text-knotic-text">Welcome back</h1>
-                    <p className="text-knotic-muted mt-1">Sign in to Knotic Sense</p>
-                </div>
 
-                {/* Card */}
-                <div className="bg-knotic-card border border-knotic-border rounded-2xl p-8 shadow-xl">
-                    <form onSubmit={handleSubmit} className="space-y-6">
-                        {/* Email */}
-                        <div>
-                            <label htmlFor="email" className="block text-sm font-medium text-knotic-text mb-2">
-                                Email
-                            </label>
-                            <div className="relative">
-                                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-knotic-muted" />
-                                <input
-                                    id="email"
-                                    type="email"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                    placeholder="you@example.com"
-                                    required
-                                    autocomplete="email"
-                                    className="w-full pl-10 pr-4 py-3 bg-knotic-bg border border-knotic-border rounded-xl text-knotic-text placeholder:text-knotic-muted/50 focus:outline-none focus:ring-2 focus:ring-knotic-accent focus:border-transparent transition-all duration-200"
-                                />
-                            </div>
+                    <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                            <label htmlFor="password" className="label !mb-0">Password</label>
+                            <Link
+                                to="/forgot-password"
+                                className="text-xs text-knotic-muted hover:text-knotic-accent transition-colors"
+                                tabIndex={-1}
+                            >
+                                Forgot password?
+                            </Link>
                         </div>
-
-                        {/* Password */}
-                        <div>
-                            <label htmlFor="password" className="block text-sm font-medium text-knotic-text mb-2">
-                                Password
-                            </label>
-                            <div className="relative">
-                                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-knotic-muted" />
-                                <input
-                                    id="password"
-                                    type={showPassword ? 'text' : 'password'}
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="••••••••"
-                                    required
-                                    autocomplete="current-password"
-                                    className="w-full pl-10 pr-11 py-3 bg-knotic-bg border border-knotic-border rounded-xl text-knotic-text placeholder:text-knotic-muted/50 focus:outline-none focus:ring-2 focus:ring-knotic-accent focus:border-transparent transition-all duration-200"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-knotic-muted hover:text-knotic-text transition-colors duration-200"
-                                    tabIndex={-1}
-                                >
-                                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                                </button>
-                            </div>
+                        <div className="relative">
+                            <input
+                                id="password"
+                                type={showPassword ? 'text' : 'password'}
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="••••••••"
+                                required
+                                autoComplete="current-password"
+                                className="field !pr-11"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword(!showPassword)}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-knotic-muted hover:text-knotic-text transition-colors"
+                                tabIndex={-1}
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
                         </div>
+                    </div>
 
-                        {/* Error message */}
-                        {error && (
-                            <div className="flex items-center gap-2 p-3 bg-knotic-error/10 border border-knotic-error/20 rounded-xl text-knotic-error text-sm">
-                                <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                                <span>{error}</span>
-                            </div>
+                    {error && (
+                        <div className="flex items-start gap-2.5 p-3 rounded-lg border border-knotic-error/25 bg-knotic-error/[0.06] text-knotic-error text-[13px]" role="alert">
+                            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                            <span>{error}</span>
+                        </div>
+                    )}
+
+                    <button type="submit" disabled={isLoading} className="btn-primary w-full !h-11">
+                        {isLoading ? (
+                            <>
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                Signing in...
+                            </>
+                        ) : (
+                            'Sign in'
                         )}
+                    </button>
+                </form>
 
-                        {/* Submit button */}
-                        <button
-                            type="submit"
-                            disabled={isLoading}
-                            className="w-full py-3 px-4 bg-gradient-to-r from-knotic-accent to-purple-500 text-white font-semibold rounded-xl hover:from-knotic-hover hover:to-purple-600 focus:outline-none focus:ring-2 focus:ring-knotic-accent focus:ring-offset-2 focus:ring-offset-knotic-card transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                        >
-                            {isLoading ? (
-                                <>
-                                    <Loader2 className="w-5 h-5 animate-spin" />
-                                    Signing in...
-                                </>
-                            ) : (
-                                'Sign in'
-                            )}
-                        </button>
-                    </form>
-
-                    {/* Register link */}
-                    <p className="mt-6 text-center text-knotic-muted">
-                        Don't have an account?{' '}
-                        <Link to="/register" className="text-knotic-accent hover:text-knotic-hover font-medium transition-colors">
-                            Sign up
-                        </Link>
-                    </p>
-                </div>
+                <p className="mt-8 text-center text-sm text-knotic-muted">
+                    Don't have an account?{' '}
+                    <Link to="/register" className="text-knotic-text font-medium hover:text-knotic-accent transition-colors">
+                        Sign up
+                    </Link>
+                </p>
             </div>
         </div>
     );

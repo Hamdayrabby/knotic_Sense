@@ -1,27 +1,20 @@
-import { Briefcase, Plus } from 'lucide-react';
+import { Plus, Briefcase } from 'lucide-react';
 
 const EmptyState = ({ onAddJob }) => {
     return (
-        <div className="flex flex-col items-center justify-center py-16 px-4">
-            {/* Icon */}
-            <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-knotic-accent/20 to-purple-500/20 flex items-center justify-center mb-6">
-                <Briefcase className="w-12 h-12 text-knotic-accent" />
+        <div className="rounded-xl border border-dashed border-knotic-border py-20 px-6 flex flex-col items-center justify-center text-center">
+            <div className="w-11 h-11 rounded-lg bg-knotic-subtle flex items-center justify-center mb-5">
+                <Briefcase className="w-5 h-5 text-knotic-muted" strokeWidth={1.5} />
             </div>
 
-            {/* Text */}
-            <h3 className="text-2xl font-bold text-knotic-text mb-2">No jobs tracked yet</h3>
-            <p className="text-knotic-muted text-center max-w-md mb-8">
-                Start by adding jobs you're interested in. We'll help you track applications
-                and analyze your resume match with AI.
+            <h3 className="text-base font-medium text-knotic-text mb-2">No jobs tracked yet</h3>
+            <p className="text-sm text-knotic-muted max-w-sm mb-7 leading-relaxed">
+                Start by adding jobs you're interested in. We'll help you track applications and analyze your CV match.
             </p>
 
-            {/* CTA Button */}
-            <button
-                onClick={onAddJob}
-                className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-knotic-accent to-purple-500 text-white font-semibold rounded-xl hover:from-knotic-hover hover:to-purple-600 transition-all duration-200 shadow-lg shadow-knotic-accent/25"
-            >
-                <Plus className="w-5 h-5" />
-                Add Your First Job
+            <button onClick={onAddJob} className="btn-primary">
+                <Plus className="w-4 h-4" />
+                Add your first job
             </button>
         </div>
     );

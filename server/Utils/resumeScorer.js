@@ -1,3 +1,4 @@
+const logger = require('../Utils/logger');
 const { HfInference } = require('@huggingface/inference');
 
 /**
@@ -144,7 +145,7 @@ Output the JSON object ONLY.
             summary: parsed.summary || ''
         };
     } catch (error) {
-        console.error('Resume Scorer Error:', error.message);
+        logger.error({ err: error.message }, 'Resume Scorer Error');
         if (error instanceof SyntaxError) {
             throw new Error('SCORER_PARSE_ERROR: Failed to parse score result');
         }

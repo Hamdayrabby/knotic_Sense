@@ -1,3 +1,4 @@
+const logger = require('../Utils/logger');
 const { HfInference } = require('@huggingface/inference');
 
 /**
@@ -61,7 +62,7 @@ REQUIREMENTS:
 
         return letter;
     } catch (error) {
-        console.error('Cover letter generation error:', error);
+        logger.error({ err: error }, 'Cover letter generation error');
         throw new Error('Failed to generate cover letter');
     }
 };

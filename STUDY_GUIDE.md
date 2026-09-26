@@ -7,11 +7,16 @@
 ## Table of Contents
 1. [Project Overview](#project-overview)
 2. [Architecture](#architecture)
-3. [Authentication Flow](#authentication-flow)
+3. [Authentication Flow](#authentication-flow) — incl. tokenVersion, password reset, email verification, lockout
 4. [Resume Processing Pipeline](#resume-processing-pipeline)
 5. [AI Integration & Caching](#ai-integration--caching)
-6. [Key Design Decisions](#key-design-decisions)
-7. [Common Interview Questions](#common-interview-questions)
+6. [Email Infrastructure](#email-infrastructure) — Resend → SMTP → mock chain, branded templates
+7. [Key Design Decisions](#key-design-decisions)
+8. [Common Interview Questions](#common-interview-questions)
+9. [Code Snippets to Know](#code-snippets-to-know)
+10. [Frontend Architecture (React)](#frontend-architecture-react)
+11. [Design System (Knotic Theme)](#design-system-knotic-theme)
+12. [Bugs & Lessons Learned](#bugs--lessons-learned)
 
 ---
 
@@ -117,6 +122,130 @@ Body: { email, password }
 
 **Interview Talking Point**: "I implemented stateless authentication using JWTs. The token contains the user's ID and role, making it self-contained. This allows horizontal scaling without session storage."
 
+### Session Invalidation with `tokenVersion`
+
+**The problem:** JWTs are *stateless* — the server doesn't track which tokens exist, it just verifies the signature. That's great for scaling but means **you cannot revoke a single token**. If a user resets their password because their laptop was stolen, the old token (valid 7 days!) still works. Password rotation doesn't help because the token never touches the password.
+
+**The fix — a version counter in the token payload:**
+
+```
+User.tokenVersion (DB, source of truth)     JWT payload: { id, role, tokenVersion: 3 }
+                    │                                        │
+                    └──────── middleware compares ───────────┘
+                               mismatch → 401
+```
+
+1. `User.tokenVersion` starts at 0; every JWT embeds the version it was issued with
+2. `authMiddleware` compares `decoded.tokenVersion !== user.tokenVersion` → 401
+3. Bump the counter whenever credentials change:
+   - password change (`PUT /api/user/password`) → bump, re-issue cookie for *this* device
+   - password reset (`POST /api/auth/reset-password`) → bump (kills a thief's session!)
+   - email change (`PUT /api/user/profile`) → bump (email is in the payload identity)
+   - `POST /api/user/logout-all` → bump (the whole feature is just this one line)
+
+**The UX subtlety:** bumping invalidates the *current* device too. Solution: after bumping, call `generateToken()` again and `setAuthCookie(res, token)` — the current device silently gets a fresh v+1 token while every other device dies. One user action, two different outcomes, zero friction.
+
+**Why not alternatives?**
+| Approach | Trade-off |
+|---|---|
+| Short-lived access token + refresh token | Industry standard, but needs refresh endpoints, rotation, storage — heavier |
+| Session table in DB (express-session + store) | Instant revocation, but loses statelessness — every request hits the DB (we do the DB lookup anyway for suspension checks, so cost is equal here) |
+| **tokenVersion** | One integer field, no new infrastructure, revokes *all* sessions at once. Can't revoke *one specific* device — acceptable for this app's threat model |
+
+**Interview Talking Point**: "JWTs are stateless, which means revocation is the hard part. I solved it with a tokenVersion counter — the DB stays the source of truth, and any credential change bumps the version so all previously issued tokens fail a simple equality check in the auth middleware. It's the same idea as password salting versions, applied to sessions."
+
+### Password Reset Flow (Forgot Password)
+
+Two public endpoints, no authentication required:
+
+```
+POST /api/auth/forgot-password   { email }
+POST /api/auth/reset-password    { token, newPassword }
+```
+
+**Flow:**
+1. User submits email → server generates 32 random bytes (`crypto.randomBytes(32).toString('hex')`)
+2. Only the **SHA-256 hash** of the token is stored on the user (`resetPasswordToken`), with a 15-minute expiry
+3. Email contains the **raw** token as a URL param: `/reset-password?token=<raw>`
+4. Reset endpoint hashes the incoming token and looks up the match — the raw token never touches the DB
+
+**Why store the hash?** Same reason as passwords. If the DB leaks, the attacker gets useless hashes — reset links can't be replayed.
+
+**Why respond with success even if the email doesn't exist?** Account enumeration. If we said "no such user", attackers could probe which emails are registered. The response is always: *"If an account exists for that email, a link has been sent."*
+
+**Single-use enforcement:** after a successful reset, `resetPasswordToken` is nulled — a reused link fails the lookup.
+
+**Bonus:** reset also bumps `tokenVersion`, so a password reset simultaneously kills every existing session. If the reset happened *because* a session was stolen, the thief is now logged out.
+
+### Email Verification (Soft Gate)
+
+```
+POST /api/auth/verify-email            { token }   // from email link
+POST /api/user/resend-verification     // authed, from the banner
+```
+
+**The product decision — "soft gate":** users can log in and use everything *before* verifying. Blocking signup on email verification loses real users to spam folders and typos. Instead, unverified users see a dismissible amber banner ("Please verify your email — Resend link") until `isVerified` is true.
+
+**Implementation details worth knowing:**
+- Same hashed-token pattern as password reset, 24-hour expiry
+- `isVerified` is included in login/register responses → the client banner condition is `user.isVerified === false` (strict — `undefined` means "old cached user", don't nag them)
+- Resend endpoint refuses to spam: if an unexpired token exists, it returns 429 with "check your inbox, expires in X minutes"
+- Verification email is sent fire-and-forget on register — a mail outage must never fail a signup
+- The verify page updates `localStorage.knotic_user.isVerified` so the banner disappears without a re-login
+
+### Account Lockout (Brute-Force Protection)
+
+Five wrong passwords → 15-minute lock (HTTP 423).
+
+```javascript
+// On failed password: atomic increment (parallel guesses can't race past the count)
+const updated = await User.findOneAndUpdate(
+  { _id: user._id },
+  { $inc: { loginAttempts: 1 } },
+  { new: true }
+);
+if (updated.loginAttempts >= 5) {
+  await User.updateOne({ _id: user._id },
+    { $set: { lockUntil: new Date(Date.now() + 15 * 60 * 1000), loginAttempts: 0 } });
+  return res.status(423).json({ ... });
+}
+```
+
+**Details that matter:**
+1. **The lock check runs *before* password comparison.** A locked account rejects even the correct password — otherwise the lock is theater.
+2. **Atomic `$inc` instead of read-modify-write.** Two simultaneous bad logins both reading "4 attempts" would race. `$inc` is a DB-side atomic operation.
+3. The lock message includes minutes remaining — a user who mistyped 5 times shouldn't think they're permanently locked out.
+4. On successful login, `loginAttempts`/`lockUntil` are cleared.
+
+**Why not CAPTCHA?** Heavier UX, needs a third party, and doesn't stop distributed attacks either. Lockout is the cheap first layer; rate limiting (below) is the second.
+
+### Per-User Rate Limiting (AI endpoints)
+
+**Problem:** `express-rate-limit` defaults to keying by IP. An office shares one IP — 5 analysts hit the limit together. A single attacker with rotating IPs sails past.
+
+**Fix:** AI routes run *after* `authenticate`, so `req.user` exists when the limiter executes:
+
+```javascript
+const aiLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`),
+  ...
+});
+```
+
+**Lesson:** middleware *order* determines what a limiter can key on. Put `authenticate` before the limiter and per-user limits are one line; put it after and they're impossible.
+
+**Related — scheduler single-instance guard:** cron jobs in Express run per *process*. Two replicas = duplicate emails. Gate it: `if (process.env.ENABLE_SCHEDULER !== 'false') initScheduler()`. (The full solution is a Mongo/Redis distributed lock; the env flag is the 90% version.)
+
+### Centralized Cookie Config
+
+The JWT cookie options (name, httpOnly, sameSite, maxAge) were duplicated in register, login, and logout. Three copies of `sameSite` config is three chances to change one and forget the others — a classic prod bug (cookie set with different attributes than it's cleared with → logout silently fails).
+
+Fix: `server/Utils/cookies.js` exports `setAuthCookie(res, token)` / `clearAuthCookie(res)`. Every issuer/clearer calls the helper.
+
+**Lesson:** config duplication isn't a style nitpick — it's how "works in dev, broken in prod" bugs are born.
+
 ---
 
 ## Resume Processing Pipeline
@@ -217,6 +346,42 @@ if (cachedJdHash === currentJdHash && cachedResumeHash === currentResumeHash) {
 
 ---
 
+## Email Infrastructure
+
+All transactional email flows through one module: `server/Utils/mailer.js`, with templates in `server/Utils/emailTemplates.js`.
+
+### Provider Chain: Resend → SMTP → Mock
+
+```javascript
+const sendMail = async ({ to, subject, text, html }) => {
+  if (hasResend()) return sendViaResend(...);  // HTTP API via axios
+  if (!hasSmtp())   return mockToConsole(...); // dev fallback
+  return smtpTransporter.sendMail(...);        // nodemailer
+};
+```
+
+**Why this order?**
+1. **Resend** (HTTP API, `RESEND_API_KEY`) — modern transactional email; axios is already a dependency so no new packages
+2. **Generic SMTP** (nodemailer) — works with Gmail app passwords, Mailtrap, SendGrid...
+3. **Console mock** — when nothing is configured, the full email (including reset links!) prints to the server terminal. This makes the whole auth flow testable with zero external services
+
+**Gotcha we hit:** environment checks must treat whitespace as empty. `process.env.RESEND_API_KEY = ' '` (a stray space) is *truthy* in JS, silently activating Resend with an invalid key. Hence `!!String(key || '').trim()`.
+
+**Resend test-mode limitation:** until you verify a domain, the shared sender `onboarding@resend.dev` can only deliver to *your own* account email. Great for dev, useless for production — verify a domain, then set `EMAIL_FROM`.
+
+### Branded HTML Templates
+
+`emailTemplates.js` builds emails with the same design language as the app: neutral background, white card, hairline borders, ink-colored button, "K" wordmark.
+
+**Email-client reality check** — why the templates are table-based with inline styles:
+- Gmail/Outlook strip `<style>` blocks and flexbox/grid support is unreliable
+- `<table role="presentation">` layout + inline `style` attributes render everywhere
+- `escapeHtml()` on all user-derived content (names!) — emails are an XSS/injection surface too
+
+Available templates: `resetPasswordEmail`, `verificationEmail`, `notificationEmail` (generic, used by admin emails). Each returns `{ subject, html, text }` — always include a plain-text part; spam filters penalize html-only mail.
+
+---
+
 ## Key Design Decisions
 
 ### 1. Status History with $push
@@ -279,6 +444,12 @@ if (error.message.startsWith('LLM_')) { ... }
 **A**: I use prefixed error messages (LLM_, MATCHER_, SCORER_) to categorize errors. Controllers check these prefixes and return appropriate HTTP status codes. Development mode includes error details; production hides them to prevent information leakage.
 
 ### Q: "Walk me through a request lifecycle."
+
+### Q: "How does transactional email work in your app?"
+**A**: One `sendMail()` module with a provider chain: Resend HTTP API if `RESEND_API_KEY` is set, else generic SMTP via nodemailer, else a console mock so the full auth flow is testable with zero external services. Templates are separate pure functions returning `{ subject, html, text }`, built with table-based inline-styled HTML because Gmail/Outlook strip `<style>` blocks. Every token-bearing email (reset, verify) sends the raw token but stores only its SHA-256 hash.
+
+### Q: "How do you protect against brute-force login attacks?"
+**A**: Two layers. Per-IP auth rate limiting (10 requests / 15 min on `/api/auth`) stops spray attacks, and per-account lockout stops targeted ones — 5 failed passwords triggers a 15-minute lock checked *before* password comparison, with an atomic `$inc` counter so concurrent guesses can't race. The account lock also survives the attacker switching IPs, which pure IP limiting doesn't.
 **A**: 
 1. Request hits Express
 2. CORS middleware allows/blocks origin
@@ -451,22 +622,43 @@ const ProtectedRoute = ({ children }) => {
 
 ## Design System (Knotic Theme)
 
+### Design Language: "Linear/Vercel Minimal"
+
+The UI was redesigned away from the classic AI-generated look (gradient buttons, glassmorphism cards, floating orbs) toward a near-monochrome system: neutral surfaces, hairline borders, generous whitespace, and **one restrained accent**. Content lives in sections divided by hairlines, not floating boxed cards.
+
 ### TailwindCSS v4 Custom Colors
 ```css
-@theme {
-  --color-knotic-bg: #0f172a;      /* Slate 900 */
-  --color-knotic-card: #1e293b;    /* Slate 800 */
-  --color-knotic-accent: #6366f1;  /* Indigo 500 */
-  --color-knotic-hover: #4f46e5;   /* Indigo 600 */
-  --color-knotic-text: #f1f5f9;    /* Slate 100 */
-  --color-knotic-muted: #94a3b8;   /* Slate 400 */
-  --color-knotic-border: #334155;  /* Slate 700 */
-  --color-knotic-error: #ef4444;   /* Red 500 */
-  --color-knotic-success: #22c55e; /* Green 500 */
+:root { /* light */
+  --knotic-bg: #fafafa;      --knotic-card: #ffffff;
+  --knotic-text: #18181b;    --knotic-muted: #71717a;
+  --knotic-border: #e4e4e7;  --knotic-subtle: #f4f4f5;
+  --knotic-accent: #4f46e5;  /* indigo — used sparingly */
+}
+@media (prefers-color-scheme: dark) { :root:not(.light-mode) {
+  --knotic-bg: #09090b;      --knotic-card: #101012;
+  --knotic-text: #ededed;    --knotic-muted: #8e8e96;
+  --knotic-border: #232327;  --knotic-subtle: rgba(255,255,255,0.05);
+}}
+@theme { /* exposes tokens as utilities: bg-knotic-bg, text-knotic-muted... */
+  --color-knotic-bg: var(--knotic-bg);
+  /* ...one @theme entry per token */
 }
 ```
 
-**Design Philosophy**: Dark, professional CRM aesthetic. Slate base with Indigo accents creates a modern, premium feel appropriate for job tracking.
+**Key trick — the ink button:** `.btn-primary` uses `background: var(--knotic-text); color: var(--knotic-bg)` — the button *inverts itself* per theme (black button on white, white button on black) with zero theme-specific classes. Vercel's signature look, one line of CSS.
+
+### Component Classes (in `@layer components`)
+`.btn-primary` `.btn-secondary` (hairline outline) `.btn-ghost` `.btn-sm` — buttons · `.field` `.label` — forms · `.eyebrow` (tiny uppercase section labels) `.divider` — structure · `.rise-in` `.overlay-in` `.fade-in` — motion (with `prefers-reduced-motion` support).
+
+**Why component classes?** 50+ files sharing identical 8-class button strings is a maintenance tax. One `.btn-primary` definition means a radius change is a one-line diff.
+
+### Collapsible Sidebar
+- Desktop: toggles between `w-60` and `w-[68px]` icon rail; state persisted in `localStorage` (`knotic-sidebar-collapsed`)
+- Collapsed mode: icons only + `title` tooltips; theme/user/logout collapse to icon-only
+- The main content margin animates in sync (`md:ml-60` ↔ `md:ml-[68px]`)
+- Mobile: unchanged drawer pattern (`translate-x` + overlay)
+
+**Interview Talking Point**: "The design system is token-driven — CSS custom properties mapped into Tailwind v4 via `@theme`, so utilities like `bg-knotic-border` automatically track the active theme. Dark mode is just different token values, not different classes."
 
 ---
 
@@ -486,6 +678,9 @@ const ProtectedRoute = ({ children }) => {
 
 ### Q: "How do you persist auth across refreshes?"
 **A**: I store the JWT and user object in localStorage. On app mount, `AuthContext`'s `useEffect` checks for saved values and restores them to state. The API interceptor reads from localStorage for every request.
+
+### Q: "How did you build the collapsible sidebar?"
+**A**: The collapsed/expanded state lives in `MainLayout` (the owner of both the sidebar width and the content margin) and persists to localStorage. The key detail is *derived* rendering: instead of maintaining two layouts, one boolean drives class swaps — `md:w-60` vs `md:w-[68px]`, labels get `md:hidden`, and the content margin animates in sync. Mobile keeps the drawer pattern regardless of collapse state, so the same component serves both without conditional logic trees.
 
 ---
 
@@ -670,6 +865,33 @@ app.get('/', (req, res) => res.json({ message: 'API Running' }));
 
 ---
 
+### Bug 7: Old Sessions Survived Password Reset (Security)
+**Symptom**: After resetting a forgotten password, a stolen/old JWT cookie still granted full access for up to 7 days.
+
+**Root Cause**: JWTs are stateless — changing the password has no effect on tokens already issued, because nothing in the token references the password.
+
+**Fix**: Added `tokenVersion` to the User schema and JWT payload. `authMiddleware` rejects any token whose version doesn't match the DB. Version bumps on password change, password reset, and email change. See "Session Invalidation with tokenVersion" under Authentication Flow.
+
+**Lesson**: Any time you issue a self-contained credential (JWT, API key, signed URL), ask: *"What's my revocation story?"* If the answer is "wait for expiry", you have a vulnerability.
+
+### Bug 8: Mongoose Enum Rejection Crashed New Features (Hit Twice!)
+**Symptom**: Password reset succeeded (200) but returned a 500 *after* saving; `logout-all` returned 500 while still doing its job.
+
+**Root Cause**: `ActivityLog.action` is an `enum` array in the schema. New actions (`password_reset`, `logout_all`, `email_verified`) weren't in the list, so `ActivityLog.create()` threw a `ValidationError` — *after* the main operation had already succeeded.
+
+**Fix**: Added the missing enum values. But the deeper lesson: **audit logging should never be able to fail the primary operation.** Wrap log writes in try/catch (or fire-and-forget), because the log is a side effect, not the request's purpose.
+
+**Meta-lesson**: This bug was caught twice by the same e2e test pattern — spin up a real server, hit the endpoint, check the response. Unit tests of the controller would have mocked ActivityLog and missed it entirely.
+
+### Bug 9: Whitespace Environment Variable Activated the Wrong Email Provider
+**Symptom**: Forcing "mock email mode" by setting `RESEND_API_KEY=' '` (space) still sent via Resend.
+
+**Root Cause**: `if (process.env.RESEND_API_KEY)` — a space is *truthy* in JavaScript. Also, Windows PowerShell can't set empty env vars (`$env:X=''` removes the variable), so dotenv re-injected the real key.
+
+**Fix**: `!!String(process.env.RESEND_API_KEY || '').trim()` — treat unset/empty/whitespace uniformly as "not configured".
+
+**Lesson**: Environment variables are *always strings*. Any truthiness check on one is a latent bug waiting for a stray space. Validate and normalize env config at startup.
+
 ### Bug 6: Mixed Content & Blocking
 **Symptom**: `ERR_BLOCKED_BY_CLIENT` when frontend tries to fetch `localhost` API.
 
@@ -696,8 +918,14 @@ Originally, users could only store a single parsed resume in the `User` schema (
    ```
 2. **Backward Compatibility**: To prevent breaking old features immediately, the route updates *both* the new array and the old `resumeStructured` legacy field. Old CVs (uploaded before the array existed) are dynamically injected into the frontend history list as "Previous Upload" to ensure users can still view or delete them.
 3. **Job Details Integration**: Instead of the AI automatically matching against the default profile resume, the Job Details page now includes a dropdown of the user's `resumeHistory`. This passes the specific `resumeId` to the `POST /api/jobs/:id/analyze` backend endpoint. The backend fetches that exact CV from the user's history array, parses it, and saves the AI results.
+4. **Viewing Historical CVs (derived-state pattern)**: Clicking a CV in History loads *that* CV into the main view — its parsed tabs and its own ATS score — instead of dumping the user into a PDF. Implementation: the page keeps `viewedResumeId` state (null = current CV), and `resumeData` is *derived* on each render:
+   ```javascript
+   const viewedHistoryItem = viewedResumeId ? history.find(r => r._id === viewedResumeId) : null;
+   const resumeData = viewedHistoryItem ? viewedHistoryItem.structured : user.resumeStructured;
+   ```
+   No duplication of CV data in state — a single source of truth (the `resumes` array), with one id pointing at "what am I looking at". Scoring a viewed historical CV updates the array, and the view re-renders with the new score automatically. A "Viewing history: file.pdf — Back to current CV" banner makes the mode obvious.
 
-**Interview Talking Point**: "When adding the multiple-resume feature, my biggest priority was backward compatibility. I didn't want to break the existing dashboard for current users, so I designed a hybrid approach where the active CV is still accessible via the root document, but all historical CVs are preserved in an array. I also dynamically polyfilled old single-CV uploads into the history array on the frontend so users wouldn't lose access to them."
+**Interview Talking Point**: "When adding the multiple-resume feature, my biggest priority was backward compatibility. I didn't want to break the existing dashboard for current users, so I designed a hybrid approach where the active CV is still accessible via the root document, but all historical CVs are preserved in an array. I also dynamically polyfilled old single-CV uploads into the history array on the frontend so users wouldn't lose access to them. For viewing history, I used derived state — one id in state, everything else computed — so there's exactly one source of truth for CV data."
 
 ---
 

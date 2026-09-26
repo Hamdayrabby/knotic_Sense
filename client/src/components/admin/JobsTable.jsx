@@ -1,58 +1,37 @@
 import { useState } from 'react';
 import { Search, Download, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import statusConfig from '../jobs/statusConfig';
 
 const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString() : '—');
 
-const STATUS_COLORS = {
-  Interested: 'bg-blue-500/20 text-blue-300',
-  Applied: 'bg-indigo-500/20 text-indigo-300',
-  Interviewing: 'bg-amber-500/20 text-amber-300',
-  Offer: 'bg-emerald-500/20 text-emerald-300',
-  Rejected: 'bg-red-500/20 text-red-300',
-  // lowercase fallbacks
-  applied: 'bg-indigo-500/20 text-indigo-300',
-  interview: 'bg-amber-500/20 text-amber-300',
-  offer: 'bg-emerald-500/20 text-emerald-300',
-  rejected: 'bg-red-500/20 text-red-300',
-  saved: 'bg-slate-500/20 text-knotic-text/90',
-};
-
-const Badge = ({ children, className }) => (
-  <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${className}`}>
-    {children}
-  </span>
-);
-
 const Skeleton = ({ className = '' }) => (
-  <div className={`animate-pulse bg-knotic-border/50 rounded-xl ${className}`} />
+  <div className={`animate-pulse bg-knotic-subtle rounded ${className}`} />
 );
 
 const Pagination = ({ page, total, limit, onPage }) => {
   const totalPages = Math.ceil(total / limit);
   if (totalPages <= 1) return null;
   return (
-    <div className="flex items-center justify-between mt-4 text-sm text-knotic-muted">
-      <span>
+    <div className="flex items-center justify-between mt-4 text-[13px] text-knotic-muted">
+      <span className="tabular-nums">
         {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {fmt(total)}
       </span>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-1">
         <button
           disabled={page === 1}
           onClick={() => onPage(page - 1)}
-          className="p-1.5 rounded-lg hover:bg-knotic-border disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-md hover:bg-knotic-subtle hover:text-knotic-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
-          <ChevronLeft size={16} />
+          <ChevronLeft size={15} />
         </button>
-        <span className="px-3 py-1 bg-knotic-border rounded-lg text-knotic-text">
-          {page} / {totalPages}
-        </span>
+        <span className="px-2.5 tabular-nums">{page} / {totalPages}</span>
         <button
           disabled={page === totalPages}
           onClick={() => onPage(page + 1)}
-          className="p-1.5 rounded-lg hover:bg-knotic-border disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-md hover:bg-knotic-subtle hover:text-knotic-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
-          <ChevronRight size={16} />
+          <ChevronRight size={15} />
         </button>
       </div>
     </div>
@@ -90,50 +69,47 @@ const JobsTable = ({
 
   return (
     <div>
-      <div className="flex flex-wrap gap-3 mb-5">
-        <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-knotic-muted" />
+      <div className="flex flex-wrap gap-2 mb-4">
+        <div className="relative w-64">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-knotic-muted pointer-events-none" />
           <input
             value={jobsSearch}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search company or position…"
-            className="pl-9 pr-4 py-2 bg-knotic-card border border-knotic-border rounded-xl text-sm text-knotic-text placeholder-knotic-muted/50 focus:outline-none focus:border-indigo-500 w-64"
+            className="field !h-9 !pl-9 text-[13px]"
           />
         </div>
         <select
           value={jobsStatus}
           onChange={(e) => onStatusFilterChange(e.target.value)}
-          className="px-3 py-2 bg-knotic-card border border-knotic-border rounded-xl text-sm text-knotic-text focus:outline-none"
+          className="field !h-9 !w-auto !pr-8 text-[13px]"
         >
           <option value="">All statuses</option>
           {['Interested', 'Applied', 'Interviewing', 'Offer', 'Rejected'].map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
-        <button
-          onClick={onExport}
-          className="ml-auto flex items-center gap-2 px-4 py-2 bg-knotic-card hover:bg-knotic-border border border-knotic-border rounded-xl text-sm text-knotic-text/90 transition-colors"
-        >
-          <Download size={14} /> Export CSV
+        <button onClick={onExport} className="btn-secondary btn-sm ml-auto !h-9">
+          <Download size={13} /> Export CSV
         </button>
       </div>
 
-      <div className="bg-knotic-card/60 border border-knotic-border rounded-2xl overflow-hidden">
+      <div className="border border-knotic-border rounded-lg overflow-hidden bg-knotic-card">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-knotic-border text-knotic-muted">
-              <th className="text-left px-5 py-3 font-medium">Position</th>
-              <th className="text-left px-5 py-3 font-medium">User</th>
-              <th className="text-left px-5 py-3 font-medium">Status</th>
-              <th className="text-left px-5 py-3 font-medium">ATS score</th>
-              <th className="text-left px-5 py-3 font-medium">Created</th>
-              <th className="text-right px-5 py-3 font-medium">Actions</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">Position</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">User</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">Status</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">Match</th>
+              <th className="text-left px-5 py-2.5 font-medium text-xs">Created</th>
+              <th className="text-right px-5 py-2.5 font-medium text-xs">Actions</th>
             </tr>
           </thead>
           <tbody>
             {jobsLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
-                <tr key={i} className="border-b border-knotic-border/50">
+                <tr key={i} className="border-b border-knotic-border/60 last:border-b-0">
                   <td className="px-5 py-3"><Skeleton className="h-4 w-36" /></td>
                   <td className="px-5 py-3"><Skeleton className="h-4 w-28" /></td>
                   <td className="px-5 py-3"><Skeleton className="h-4 w-16" /></td>
@@ -144,41 +120,43 @@ const JobsTable = ({
               ))
             ) : jobs.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-5 py-8 text-center text-knotic-muted/80">No jobs found</td>
+                <td colSpan={6} className="px-5 py-10 text-center text-[13px] text-knotic-muted">No jobs found</td>
               </tr>
             ) : (
               jobs.map((j) => {
                 const atsScore = j.aiAnalysis?.score;
+                const statusConf = statusConfig[j.status];
                 return (
-                  <tr key={j._id} className="border-b border-knotic-border/50 hover:bg-knotic-border/20 transition-colors">
+                  <tr key={j._id} className="border-b border-knotic-border/60 last:border-b-0 hover:bg-knotic-subtle/40 transition-colors">
                     <td className="px-5 py-3">
-                      <p className="text-knotic-text font-medium">{j.position}</p>
+                      <p className="text-knotic-text font-medium text-[13px]">{j.position}</p>
                       <p className="text-knotic-muted text-xs">{j.company}</p>
                     </td>
-                    <td className="px-5 py-3 text-knotic-muted text-xs">
+                    <td className="px-5 py-3 text-knotic-muted text-xs truncate max-w-[180px]">
                       {j.user?.email || '—'}
                     </td>
                     <td className="px-5 py-3">
-                      <Badge className={STATUS_COLORS[j.status] || 'bg-slate-500/20 text-knotic-text/90'}>
+                      <span className="inline-flex items-center gap-1.5 text-xs text-knotic-muted">
+                        <span className={`w-1.5 h-1.5 rounded-full ${statusConf?.dot || 'bg-knotic-muted'}`} />
                         {j.status}
-                      </Badge>
+                      </span>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3 tabular-nums">
                       {atsScore != null ? (
-                        <span className={`font-medium ${atsScore >= 70 ? 'text-emerald-400' : atsScore >= 40 ? 'text-amber-400' : 'text-red-400'}`}>
+                        <span className={`font-medium ${atsScore >= 70 ? 'text-emerald-600 dark:text-emerald-400' : atsScore >= 40 ? 'text-amber-600 dark:text-amber-400' : 'text-red-500'}`}>
                           {atsScore}%
                         </span>
                       ) : (
-                        <span className="text-knotic-muted/80">—</span>
+                        <span className="text-knotic-muted/70">—</span>
                       )}
                     </td>
-                    <td className="px-5 py-3 text-knotic-muted text-xs">{fmtDate(j.createdAt)}</td>
+                    <td className="px-5 py-3 text-knotic-muted text-xs tabular-nums">{fmtDate(j.createdAt)}</td>
                     <td className="px-5 py-3 text-right">
                       <button
                         onClick={() => setConfirmDelete({ id: j._id, label: `${j.position} @ ${j.company}` })}
-                        className="p-1.5 rounded-lg text-knotic-muted hover:text-red-400 hover:bg-knotic-border transition-colors"
+                        className="p-1.5 rounded-md text-knotic-muted/80 hover:text-knotic-error hover:bg-knotic-error/[0.07] transition-colors"
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={14} strokeWidth={1.75} />
                       </button>
                     </td>
                   </tr>
@@ -192,24 +170,21 @@ const JobsTable = ({
 
       {/* Deletion Dialog */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="bg-knotic-bg border border-knotic-border rounded-2xl p-6 max-w-sm w-full mx-4">
-            <h3 className="text-knotic-text font-semibold text-lg mb-2">Confirm delete</h3>
-            <p className="text-knotic-muted text-sm mb-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 fade-in">
+          <div className="bg-knotic-card border border-knotic-border rounded-xl shadow-xl p-6 max-w-sm w-full overlay-in">
+            <h3 className="text-knotic-text font-semibold text-[15px] mb-2">Confirm delete</h3>
+            <p className="text-knotic-muted text-sm leading-relaxed mb-6">
               Permanently delete job <span className="text-knotic-text font-medium">{confirmDelete.label}</span>?
               This cannot be undone.
             </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setConfirmDelete(null)}
-                className="flex-1 px-4 py-2.5 bg-knotic-border hover:bg-slate-600 text-knotic-text text-sm rounded-xl transition-colors"
-              >
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setConfirmDelete(null)} className="btn-secondary btn-sm !h-9 !px-4">
                 Cancel
               </button>
               <button
                 onClick={handleDelete}
                 disabled={deleting}
-                className="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-500 disabled:opacity-50 text-knotic-text text-sm rounded-xl transition-colors"
+                className="inline-flex items-center justify-center h-9 px-4 rounded-md bg-knotic-error text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
               >
                 {deleting ? 'Deleting…' : 'Delete'}
               </button>

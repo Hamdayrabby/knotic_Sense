@@ -1,49 +1,48 @@
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 const KeywordChips = ({ matched = [], missing = [] }) => {
     return (
-        <div className="space-y-6">
-            {/* Matched Keywords */}
+        <div className="space-y-7">
+            {/* Matched */}
             <div>
-                <h4 className="flex items-center gap-2 text-sm font-semibold text-emerald-500 mb-3">
-                    <Check className="w-4 h-4" />
-                    Matched Keywords ({matched.length})
-                </h4>
+                <p className="text-[13px] font-medium text-knotic-text mb-3">
+                    Matched <span className="text-knotic-muted tabular-nums">({matched.length})</span>
+                </p>
                 <div className="flex flex-wrap gap-2">
                     {matched.length > 0 ? (
                         matched.map((item, idx) => (
-                            <div
+                            <span
                                 key={idx}
-                                className="px-3 py-1 text-xs font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-full"
                                 title={item.proofQuote ? `Found: "${item.proofQuote}"` : 'Found in resume'}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-knotic-subtle text-xs text-knotic-text"
                             >
                                 {item.keyword || item}
-                            </div>
+                                <Check className="w-3 h-3 text-knotic-success" strokeWidth={2.5} />
+                            </span>
                         ))
                     ) : (
-                        <span className="text-sm text-knotic-muted italic">No keywords matched yet.</span>
+                        <span className="text-[13px] text-knotic-muted">No keywords matched yet.</span>
                     )}
                 </div>
             </div>
 
-            {/* Missing Keywords */}
+            {/* Missing */}
             <div>
-                <h4 className="flex items-center gap-2 text-sm font-semibold text-rose-500 mb-3">
-                    <X className="w-4 h-4" />
-                    Missing Keywords ({missing.length})
-                </h4>
+                <p className="text-[13px] font-medium text-knotic-text mb-3">
+                    Missing <span className="text-knotic-muted tabular-nums">({missing.length})</span>
+                </p>
                 <div className="flex flex-wrap gap-2">
                     {missing.length > 0 ? (
                         missing.map((keyword, idx) => (
-                            <div
+                            <span
                                 key={idx}
-                                className="px-3 py-1 text-xs font-medium text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-full"
+                                className="px-2.5 py-1 rounded-md border border-dashed border-knotic-warning/50 text-xs text-knotic-warning"
                             >
                                 {keyword}
-                            </div>
+                            </span>
                         ))
                     ) : (
-                        <span className="text-sm text-emerald-500 italic">Excellent! No missing keywords found.</span>
+                        <span className="text-[13px] text-knotic-muted">No missing keywords — nice work.</span>
                     )}
                 </div>
             </div>

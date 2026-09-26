@@ -5,6 +5,7 @@ const helmet = require('helmet');
 const hpp = require('hpp');
 const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = rateLimit;
 const mongoSanitize = require('express-mongo-sanitize');
 const compression = require('compression');
 const connectDB = require('./Config/db');
@@ -16,6 +17,7 @@ const adminRoutes = require('./Routes/adminRoutes');
 const userRoutes = require('./Routes/userRoutes');
 const billingRoutes = require('./Routes/billingRoutes');
 
+const logger = require('./Utils/logger');
 // Initialize Express app
 const app = express();
 
@@ -27,6 +29,7 @@ const allowedOrigins = [
   'http://localhost:5173',  // Vite dev server
   'http://localhost:5174',  // Vite fallback port
   'http://localhost:3000',  // Alternative local
+  'http://localhost:3001',  // Local port 3001
   process.env.CLIENT_URL    // Production URL from env
 ].filter(Boolean);
 
@@ -36,9 +39,10 @@ app.use(hpp()); // Prevent HTTP Parameter Pollution
 app.use(compression()); // Gzip response compression
 
 // Rate Limiting Configurations
+// Limits are env-tunable so load tests / CI can raise them without code changes
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per `window` (here, per 15 minutes)
+  max: parseInt(process.env.GLOBAL_RATE_LIMIT_MAX || '100', 10),
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests from this IP, please try again after 15 minutes' }
@@ -46,7 +50,7 @@ const globalLimiter = rateLimit({
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Limit each IP to 10 requests per window for auth routes
+  max: parseInt(process.env.AUTH_RATE_LIMIT_MAX || '10', 10),
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many authentication attempts, please try again after 15 minutes' }
@@ -54,10 +58,11 @@ const authLimiter = rateLimit({
 
 const aiLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 5, // Limit each IP to 5 AI analysis requests per hour
+  max: parseInt(process.env.AI_RATE_LIMIT_MAX || '10', 10), // per USER per hour (not per IP)
+  keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : `ip:${ipKeyGenerator(req.ip)}`),
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, message: 'AI analysis rate limit exceeded. Please try again in an hour.' }
+  message: { success: false, message: 'AI analysis limit reached for this hour. Please try again later.' }
 });
 
 // Apply global rate limiter to all routes
@@ -138,7 +143,7 @@ app.use((req, res) => {
 
 // Error handling middleware
 app.use((err, req, res, next) => {
-  console.error('Error:', err);
+  logger.error({ err: err }, 'Error');
 
   res.status(err.status || 500).json({
     success: false,

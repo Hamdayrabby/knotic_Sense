@@ -2,34 +2,35 @@ import { Search } from 'lucide-react';
 
 const JobsControls = ({ searchQuery, setSearchQuery, sortBy, toggleSort }) => {
     return (
-        <div className="flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
-            <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-knotic-muted" />
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between mb-4">
+            <div className="relative flex-1 max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-knotic-muted pointer-events-none" />
                 <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by company or position..."
-                    className="w-full pl-10 pr-4 py-2.5 bg-knotic-card border border-knotic-border rounded-xl text-knotic-text placeholder:text-knotic-muted/50 focus:outline-none focus:ring-2 focus:ring-knotic-accent"
+                    placeholder="Search company or position"
+                    className="field !pl-9 !h-9 text-[13px]"
                 />
             </div>
 
-            <div className="flex items-center gap-2">
-                <span className="text-sm text-knotic-muted">Sort by:</span>
-                <div className="flex gap-2">
-                    {['updatedAt', 'score', 'status'].map((field) => (
-                        <button
-                            key={field}
-                            onClick={() => toggleSort(field)}
-                            className={`px-3 py-1.5 text-sm rounded-lg transition-colors capitalize ${sortBy === field
-                                ? 'bg-knotic-accent text-white'
-                                : 'bg-knotic-card text-knotic-muted hover:text-knotic-text'
-                                }`}
-                        >
-                            {field === 'updatedAt' ? 'Date' : field}
-                        </button>
-                    ))}
-                </div>
+            <div className="flex items-center rounded-lg border border-knotic-border p-0.5 self-start">
+                {[
+                    { key: 'updatedAt', label: 'Date' },
+                    { key: 'score', label: 'Match' },
+                    { key: 'status', label: 'Status' },
+                ].map(({ key, label }) => (
+                    <button
+                        key={key}
+                        onClick={() => toggleSort(key)}
+                        className={`px-3 h-7 text-[13px] rounded-md transition-colors ${sortBy === key
+                            ? 'bg-knotic-subtle text-knotic-text font-medium'
+                            : 'text-knotic-muted hover:text-knotic-text'
+                            }`}
+                    >
+                        {label}
+                    </button>
+                ))}
             </div>
         </div>
     );
