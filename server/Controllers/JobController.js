@@ -1,5 +1,10 @@
 const Job = require('../Models/Job');
 const mongoose = require('mongoose');
+const logger = require('../Utils/logger');
+
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const ALLOWED_STATUSES = ['Wishlist', 'Interested', 'Applied', 'Interviewing', 'Offer', 'Rejected'];
 
 // @desc    Get all jobs for logged in user
 // @route   GET /api/jobs
@@ -7,16 +12,36 @@ const mongoose = require('mongoose');
 const getJobs = async (req, res) => {
     try {
         const query = { user: req.user.id };
-        const sort = { updatedAt: -1 };
+
+        if (req.query.status && ALLOWED_STATUSES.includes(req.query.status)) {
+            query.status = req.query.status;
+        }
+
+        if (req.query.search && req.query.search.trim()) {
+            const safeRegex = new RegExp(escapeRegex(req.query.search.trim()), 'i');
+            query.$or = [{ company: safeRegex }, { position: safeRegex }];
+        }
+
+        const sortDir = req.query.sortOrder === 'asc' ? 1 : -1;
+        let sort = { updatedAt: sortDir };
+        if (req.query.sortBy === 'score') {
+            sort = { 'aiAnalysis.score': sortDir, updatedAt: -1 };
+        } else if (req.query.sortBy === 'status') {
+            sort = { status: sortDir, updatedAt: -1 };
+        }
 
         // Optional pagination: only engages when ?page is provided, so
         // existing clients (which expect the full array) keep working
         if (req.query.page) {
             const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-            const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+            const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 15));
 
             const [jobs, total] = await Promise.all([
-                Job.find(query).sort(sort).skip((page - 1) * limit).limit(limit),
+                Job.find(query)
+                    .select('-description -resumeStructured -analysisHistory')
+                    .sort(sort)
+                    .skip((page - 1) * limit)
+                    .limit(limit),
                 Job.countDocuments(query)
             ]);
 
@@ -42,6 +67,73 @@ const getJobs = async (req, res) => {
         });
     } catch (error) {
         logger.error({ err: error }, 'Error fetching jobs');
+        res.status(500).json({
+            success: false,
+            message: 'Server Error',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
+    }
+};
+
+// @desc    Get lightweight dashboard summary & recent jobs for logged in user
+// @route   GET /api/jobs/stats
+// @access  Private
+const getJobStats = async (req, res) => {
+    try {
+        const jobs = await Job.find({ user: req.user.id })
+            .select('company position status aiAnalysis.score nextActionDate nextActionNote updatedAt createdAt statusHistory')
+            .sort({ updatedAt: -1 })
+            .lean();
+
+        const today = new Date();
+        today.setHours(23, 59, 59, 999);
+
+        const total = jobs.length;
+        const dueFollowUps = jobs.filter((j) =>
+            j.nextActionDate &&
+            new Date(j.nextActionDate) <= today &&
+            !['Offer', 'Rejected'].includes(j.status)
+        ).length;
+
+        const interviewing = jobs.filter((j) =>
+            j.status === 'Interviewing' ||
+            (Array.isArray(j.statusHistory) && j.statusHistory.some((h) => h.status === 'Interviewing'))
+        ).length;
+
+        const offers = jobs.filter((j) => j.status === 'Offer').length;
+        const rejected = jobs.filter((j) => j.status === 'Rejected').length;
+        const concluded = offers + rejected;
+        const successRate = concluded > 0 ? Math.round((offers / concluded) * 100) : 0;
+
+        const statusCounts = {
+            Wishlist: jobs.filter((j) => j.status === 'Wishlist').length,
+            Applied: jobs.filter((j) => j.status === 'Applied').length,
+            Interviewing: jobs.filter((j) => j.status === 'Interviewing').length,
+            Offer: offers,
+            Rejected: rejected,
+        };
+
+        const upcomingTasks = jobs
+            .filter((j) => j.nextActionDate && !['Offer', 'Rejected'].includes(j.status))
+            .sort((a, b) => new Date(a.nextActionDate) - new Date(b.nextActionDate))
+            .slice(0, 3);
+
+        const recentJobs = jobs.slice(0, 6);
+
+        res.status(200).json({
+            success: true,
+            data: {
+                total,
+                dueFollowUps,
+                interviewing,
+                successRate,
+                statusCounts,
+                upcomingTasks,
+                recentJobs,
+            }
+        });
+    } catch (error) {
+        logger.error({ err: error }, 'Error fetching job stats');
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -578,6 +670,7 @@ const generateJobCoverLetter = async (req, res) => {
 
 module.exports = {
     getJobs,
+    getJobStats,
     getJob,
     createJob,
     deleteJob,

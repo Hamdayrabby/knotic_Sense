@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { getJobs, getJob, createJob, deleteJob, updateJobStatus, updateJob, analyzeJob, exportMyJobs, generateJobCoverLetter } = require('../Controllers/JobController');
+const { getJobs, getJobStats, getJob, createJob, deleteJob, updateJobStatus, updateJob, analyzeJob, exportMyJobs, generateJobCoverLetter } = require('../Controllers/JobController');
 const { authenticate } = require('../Middleware/authMiddleware');
 
 // Configure multer for file uploads
@@ -25,6 +25,9 @@ const aiLimiter = (req, res, next) => req.app.get('aiLimiter')(req, res, next);
 router.route('/')
     .get(getJobs)
     .post(createJob);
+
+router.route('/stats')
+    .get(getJobStats);
 
 router.route('/export')
     .get(exportMyJobs);

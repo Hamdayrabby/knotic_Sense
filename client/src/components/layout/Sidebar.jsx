@@ -6,7 +6,6 @@ import {
     Briefcase,
     FileText,
     LogOut,
-    Shield,
     Settings,
     X,
     Sun,
@@ -40,10 +39,6 @@ const Sidebar = ({ isOpen, onClose, isCollapsed = false, onToggleCollapse }) => 
         { to: '/resume', icon: FileText, label: 'Resume' },
         { to: '/settings', icon: Settings, label: 'Settings' }
     ];
-
-    if (user?.role === 'admin') {
-        navItems.push({ to: '/admin', icon: Shield, label: 'Admin' });
-    }
 
     return (
         <>

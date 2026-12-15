@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import GoogleSignInButton from '../components/auth/GoogleSignInButton';
 import { Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 const Login = () => {
@@ -110,6 +111,18 @@ const Login = () => {
                         )}
                     </button>
                 </form>
+
+                <div className="my-6 flex items-center gap-3">
+                    <div className="h-px flex-1 bg-knotic-border" />
+                    <span className="text-xs uppercase tracking-wider text-knotic-muted">or</span>
+                    <div className="h-px flex-1 bg-knotic-border" />
+                </div>
+
+                <GoogleSignInButton
+                    text="signin_with"
+                    onSuccess={() => navigate('/dashboard')}
+                    onError={(msg) => setError(msg)}
+                />
 
                 <p className="mt-8 text-center text-sm text-knotic-muted">
                     Don't have an account?{' '}

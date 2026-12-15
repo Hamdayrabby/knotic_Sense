@@ -1,11 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Plus, Loader2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import api from '../services/api';
 import EmptyState from '../components/jobs/EmptyState';
 import AddJobModal from '../components/jobs/AddJobModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import Pagination from '../components/ui/Pagination';
 import JobsControls from '../components/jobs/JobsControls';
 import JobCard from '../components/jobs/JobCard';
 import JobRow from '../components/jobs/JobRow';
@@ -13,41 +14,67 @@ import JobRow from '../components/jobs/JobRow';
 const Jobs = () => {
     const navigate = useNavigate();
     const [jobs, setJobs] = useState([]);
+    const [total, setTotal] = useState(0);
+    const [page, setPage] = useState(1);
+    const [limit, setLimit] = useState(15);
     const [isLoading, setIsLoading] = useState(true);
     const [analyzingIds, setAnalyzingIds] = useState(new Set());
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
+
     const [searchQuery, setSearchQuery] = useState('');
-    const [sortBy, setSortBy] = useState('updatedAt'); // updatedAt, score, status
+    const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [sortBy, setSortBy] = useState('updatedAt');
     const [sortOrder, setSortOrder] = useState('desc');
 
-    // Fetch jobs on mount
+    // Debounce search input before hitting the server
     useEffect(() => {
-        fetchJobs();
-    }, []);
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchQuery.trim());
+            setPage(1);
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
 
-    const fetchJobs = async () => {
+    const fetchJobs = useCallback(async () => {
+        setIsLoading(true);
         try {
-            const response = await api.get('/jobs');
+            const params = {
+                page,
+                limit,
+                sortBy,
+                sortOrder,
+            };
+            if (debouncedSearch) params.search = debouncedSearch;
+            if (statusFilter) params.status = statusFilter;
+
+            const response = await api.get('/jobs', { params });
             setJobs(response.data.data || []);
+            setTotal(response.data.pagination?.total ?? (response.data.data?.length || 0));
         } catch (error) {
             console.error('Failed to fetch jobs:', error);
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [page, limit, debouncedSearch, statusFilter, sortBy, sortOrder]);
 
-    // Create job
+    useEffect(() => {
+        fetchJobs();
+    }, [fetchJobs]);
+
     const handleCreateJob = async (jobData) => {
-        const response = await api.post('/jobs', jobData);
-        setJobs((prev) => [response.data.data, ...prev]);
+        await api.post('/jobs', jobData);
         toast.success('Job added successfully');
+        if (page !== 1) {
+            setPage(1);
+        } else {
+            fetchJobs();
+        }
     };
 
-    // Update status (optimistic)
     const handleStatusChange = async (jobId, newStatus) => {
-        // Optimistic update
         const previousJobs = [...jobs];
         setJobs((prev) =>
             prev.map((job) =>
@@ -59,22 +86,24 @@ const Jobs = () => {
             await api.patch(`/jobs/${jobId}/status`, { status: newStatus });
             toast.success('Status updated');
         } catch (error) {
-            // Revert on failure
             setJobs(previousJobs);
             console.error('Failed to update status:', error);
         }
     };
 
-    // Delete job
     const handleDelete = async () => {
         if (!deleteTarget) return;
 
         setIsDeleting(true);
         try {
             await api.delete(`/jobs/${deleteTarget}`);
-            setJobs((prev) => prev.filter((job) => job._id !== deleteTarget));
             setDeleteTarget(null);
             toast.success('Job deleted');
+            if (jobs.length === 1 && page > 1) {
+                setPage((p) => p - 1);
+            } else {
+                fetchJobs();
+            }
         } catch (error) {
             console.error('Failed to delete job:', error);
         } finally {
@@ -82,47 +111,6 @@ const Jobs = () => {
         }
     };
 
-    // Filtered and sorted jobs
-    const filteredJobs = useMemo(() => {
-        let result = [...jobs];
-
-        // Search filter
-        if (searchQuery.trim()) {
-            const query = searchQuery.toLowerCase();
-            result = result.filter(
-                (job) =>
-                    job.company.toLowerCase().includes(query) ||
-                    job.position.toLowerCase().includes(query)
-            );
-        }
-
-        // Sort
-        result.sort((a, b) => {
-            let aVal, bVal;
-
-            switch (sortBy) {
-                case 'score':
-                    aVal = a.aiAnalysis?.score || 0;
-                    bVal = b.aiAnalysis?.score || 0;
-                    break;
-                case 'status': {
-                    const statusOrder = { Interested: 0, Applied: 1, Interviewing: 2, Offer: 3, Rejected: 4 };
-                    aVal = statusOrder[a.status] || 0;
-                    bVal = statusOrder[b.status] || 0;
-                    break;
-                }
-                default:
-                    aVal = new Date(a.updatedAt).getTime();
-                    bVal = new Date(b.updatedAt).getTime();
-            }
-
-            return sortOrder === 'asc' ? aVal - bVal : bVal - aVal;
-        });
-
-        return result;
-    }, [jobs, searchQuery, sortBy, sortOrder]);
-
-    // Format date
     const formatDate = (dateStr) => {
         if (!dateStr) return '—';
         return new Date(dateStr).toLocaleDateString('en-US', {
@@ -132,7 +120,6 @@ const Jobs = () => {
         });
     };
 
-    // Toggle sort
     const toggleSort = (field) => {
         if (sortBy === field) {
             setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
@@ -140,15 +127,22 @@ const Jobs = () => {
             setSortBy(field);
             setSortOrder('desc');
         }
+        setPage(1);
     };
 
-    if (isLoading) {
-        return (
-            <div className="flex items-center justify-center py-20">
-                <div className="w-6 h-6 border-2 border-knotic-border border-t-knotic-muted rounded-full animate-spin" />
-            </div>
-        );
-    }
+    const handleStatusFilterChange = (val) => {
+        setStatusFilter(val);
+        setPage(1);
+    };
+
+    const clearFilters = () => {
+        setSearchQuery('');
+        setDebouncedSearch('');
+        setStatusFilter('');
+        setPage(1);
+    };
+
+    const hasActiveFilters = Boolean(debouncedSearch || statusFilter);
 
     return (
         <div className="max-w-[1500px] mx-auto">
@@ -166,95 +160,122 @@ const Jobs = () => {
                 </button>
             </div>
 
-            {jobs.length === 0 ? (
+            {!isLoading && total === 0 && !hasActiveFilters ? (
                 <EmptyState onAddJob={() => setIsModalOpen(true)} />
             ) : (
                 <>
                     <JobsControls
                         searchQuery={searchQuery}
                         setSearchQuery={setSearchQuery}
+                        statusFilter={statusFilter}
+                        setStatusFilter={handleStatusFilterChange}
                         sortBy={sortBy}
+                        sortOrder={sortOrder}
                         toggleSort={toggleSort}
                     />
 
-                    {/* Mobile card view */}
-                    <div className="md:hidden space-y-3">
-                        {filteredJobs.map((job) => (
-                            <JobCard
-                                key={job._id}
-                                job={job}
-                                navigate={navigate}
-                                handleStatusChange={handleStatusChange}
-                                setDeleteTarget={setDeleteTarget}
-                                formatDate={formatDate}
-                            />
-                        ))}
-                    </div>
-
-                    {/* Desktop table view */}
-                    <div className="hidden md:block border border-knotic-border rounded-xl overflow-hidden bg-knotic-card">
-                        <table className="w-full">
-                            <thead>
-                                <tr className="border-b border-knotic-border">
-                                    <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Company &amp; role</th>
-                                    <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Date</th>
-                                    <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Status</th>
-                                    <th className="text-center px-5 py-3 text-xs font-medium text-knotic-muted">Match</th>
-                                    <th className="w-12" />
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {filteredJobs.map((job) => (
-                                    <JobRow
+                    {isLoading ? (
+                        <div className="flex items-center justify-center py-20">
+                            <div className="w-6 h-6 border-2 border-knotic-border border-t-knotic-muted rounded-full animate-spin" />
+                        </div>
+                    ) : jobs.length === 0 ? (
+                        <div className="border border-knotic-border rounded-xl bg-knotic-card p-10 text-center">
+                            <p className="text-sm font-medium text-knotic-text">No jobs match your filters</p>
+                            <p className="text-xs text-knotic-muted mt-1 mb-4">
+                                Try adjusting your search query or status filter.
+                            </p>
+                            <button type="button" onClick={clearFilters} className="btn-secondary btn-sm">
+                                Clear filters
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            {/* Mobile card view */}
+                            <div className="md:hidden space-y-3">
+                                {jobs.map((job) => (
+                                    <JobCard
                                         key={job._id}
                                         job={job}
                                         navigate={navigate}
                                         handleStatusChange={handleStatusChange}
-                                        handleAnalyze={async (e, targetJob) => {
-                                            e.stopPropagation();
-                                            setAnalyzingIds(prev => new Set(prev).add(targetJob._id));
-
-                                            try {
-                                                const res = await api.post(`/jobs/${targetJob._id}/analyze`);
-                                                const analysis = res.data.data;
-
-                                                setJobs(prev => prev.map(j =>
-                                                    j._id === targetJob._id ? { ...j, aiAnalysis: analysis } : j
-                                                ));
-
-                                                toast.success('Analysis Complete!');
-                                            } catch (err) {
-                                                console.error(err);
-                                                if (err.response?.status === 400 && err.response?.data?.message?.includes('resume')) {
-                                                    toast.error('Please upload a resume first');
-                                                    navigate('/resume');
-                                                } else if (err.response?.status === 400 && err.response?.data?.message?.includes('description')) {
-                                                    toast.error('Add job description first');
-                                                    navigate(`/jobs/${targetJob._id}`);
-                                                } else {
-                                                    toast.error('Analysis Failed');
-                                                }
-                                            } finally {
-                                                setAnalyzingIds(prev => {
-                                                    const next = new Set(prev);
-                                                    next.delete(targetJob._id);
-                                                    return next;
-                                                });
-                                            }
-                                        }}
-                                        analyzingIds={analyzingIds}
                                         setDeleteTarget={setDeleteTarget}
                                         formatDate={formatDate}
                                     />
                                 ))}
-                            </tbody>
-                        </table>
-                    </div>
+                            </div>
 
-                    {/* Results count */}
-                    <p className="text-[13px] text-knotic-muted mt-4">
-                        Showing {filteredJobs.length} of {jobs.length} jobs
-                    </p>
+                            {/* Desktop table view */}
+                            <div className="hidden md:block border border-knotic-border rounded-xl overflow-hidden bg-knotic-card">
+                                <table className="w-full">
+                                    <thead>
+                                        <tr className="border-b border-knotic-border">
+                                            <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Company &amp; role</th>
+                                            <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Date</th>
+                                            <th className="text-left px-5 py-3 text-xs font-medium text-knotic-muted">Status</th>
+                                            <th className="text-center px-5 py-3 text-xs font-medium text-knotic-muted">Match</th>
+                                            <th className="w-12" />
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {jobs.map((job) => (
+                                            <JobRow
+                                                key={job._id}
+                                                job={job}
+                                                navigate={navigate}
+                                                handleStatusChange={handleStatusChange}
+                                                handleAnalyze={async (e, targetJob) => {
+                                                    e.stopPropagation();
+                                                    setAnalyzingIds(prev => new Set(prev).add(targetJob._id));
+
+                                                    try {
+                                                        const res = await api.post(`/jobs/${targetJob._id}/analyze`);
+                                                        const analysis = res.data.data;
+
+                                                        setJobs(prev => prev.map(j =>
+                                                            j._id === targetJob._id ? { ...j, aiAnalysis: analysis } : j
+                                                        ));
+
+                                                        toast.success('Analysis Complete!');
+                                                    } catch (err) {
+                                                        console.error(err);
+                                                        if (err.response?.status === 400 && err.response?.data?.message?.includes('resume')) {
+                                                            toast.error('Please upload a resume first');
+                                                            navigate('/resume');
+                                                        } else if (err.response?.status === 400 && err.response?.data?.message?.includes('description')) {
+                                                            toast.error('Add job description first');
+                                                            navigate(`/jobs/${targetJob._id}`);
+                                                        } else {
+                                                            toast.error('Analysis Failed');
+                                                        }
+                                                    } finally {
+                                                        setAnalyzingIds(prev => {
+                                                            const next = new Set(prev);
+                                                            next.delete(targetJob._id);
+                                                            return next;
+                                                        });
+                                                    }
+                                                }}
+                                                analyzingIds={analyzingIds}
+                                                setDeleteTarget={setDeleteTarget}
+                                                formatDate={formatDate}
+                                            />
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <Pagination
+                                page={page}
+                                total={total}
+                                limit={limit}
+                                onPage={setPage}
+                                onLimitChange={(newLimit) => {
+                                    setLimit(newLimit);
+                                    setPage(1);
+                                }}
+                            />
+                        </>
+                    )}
                 </>
             )}
 
@@ -280,4 +301,3 @@ const Jobs = () => {
 };
 
 export default Jobs;
-

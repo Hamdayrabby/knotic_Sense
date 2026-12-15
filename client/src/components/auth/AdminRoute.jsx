@@ -10,9 +10,9 @@ const AdminRoute = ({ children }) => {
         return <LoadingSpinner />;
     }
 
-    // Redirect to login if not authenticated
+    // Redirect to dedicated admin login if not authenticated
     if (!user) {
-        return <Navigate to="/login" replace />;
+        return <Navigate to="/admin/login" replace />;
     }
 
     // Redirect non-admins to their dashboard

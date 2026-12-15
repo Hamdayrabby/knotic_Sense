@@ -14,62 +14,43 @@ const statusStyles = {
     Rejected: { dot: 'bg-red-400' },
 };
 
+const EMPTY_STATS = {
+    total: 0,
+    dueFollowUps: 0,
+    interviewing: 0,
+    successRate: 0,
+    statusCounts: {
+        Wishlist: 0,
+        Applied: 0,
+        Interviewing: 0,
+        Offer: 0,
+        Rejected: 0,
+    },
+    upcomingTasks: [],
+    recentJobs: [],
+};
+
 const Dashboard = () => {
     const { user } = useAuth();
     const navigate = useNavigate();
-    const [jobs, setJobs] = useState([]);
+    const [statsData, setStatsData] = useState(EMPTY_STATS);
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
-        const fetchJobs = async () => {
+        const fetchStats = async () => {
             try {
-                const response = await api.get('/jobs');
-                setJobs(response.data.data || []);
+                const response = await api.get('/jobs/stats');
+                if (response.data?.data) {
+                    setStatsData(response.data.data);
+                }
             } catch (error) {
-                console.error('Failed to fetch jobs for dashboard:', error);
+                console.error('Failed to fetch dashboard stats:', error);
             } finally {
                 setIsLoading(false);
             }
         };
-        fetchJobs();
+        fetchStats();
     }, []);
-
-    const statsData = useMemo(() => {
-        const total = jobs.length;
-        const today = new Date();
-        today.setHours(23, 59, 59, 999);
-        const dueFollowUps = jobs.filter(j =>
-            j.nextActionDate &&
-            new Date(j.nextActionDate) <= today &&
-            !['Offer', 'Rejected'].includes(j.status)
-        ).length;
-        const interviewing = jobs.filter(j =>
-            j.status === 'Interviewing' ||
-            (j.statusHistory && j.statusHistory.some(h => h.status === 'Interviewing'))
-        ).length;
-        const offers = jobs.filter(j => j.status === 'Offer').length;
-        const rejected = jobs.filter(j => j.status === 'Rejected').length;
-        const concluded = offers + rejected;
-        const successRate = concluded > 0 ? Math.round((offers / concluded) * 100) : 0;
-
-        return {
-            total,
-            dueFollowUps,
-            interviewing,
-            successRate,
-            statusCounts: {
-                Wishlist: jobs.filter(j => j.status === 'Wishlist').length,
-                Applied: jobs.filter(j => j.status === 'Applied').length,
-                Interviewing: jobs.filter(j => j.status === 'Interviewing').length,
-                Offer: jobs.filter(j => j.status === 'Offer').length,
-                Rejected: jobs.filter(j => j.status === 'Rejected').length,
-            },
-            upcomingTasks: jobs
-                .filter(j => j.nextActionDate && !['Offer', 'Rejected'].includes(j.status))
-                .sort((a, b) => new Date(a.nextActionDate) - new Date(b.nextActionDate))
-                .slice(0, 3)
-        };
-    }, [jobs]);
 
     const stats = useMemo(() => [
         { label: 'Total jobs', value: String(statsData.total) },
@@ -116,7 +97,7 @@ const Dashboard = () => {
             </div>
 
             {/* Empty state */}
-            {!isLoading && jobs.length === 0 && (
+            {!isLoading && statsData.total === 0 && (
                 <div className="rounded-xl border border-dashed border-knotic-border py-16 px-8 text-center mb-12">
                     <h3 className="text-base font-medium text-knotic-text mb-2">No jobs tracked yet</h3>
                     <p className="text-sm text-knotic-muted max-w-md mx-auto mb-6 leading-relaxed">
@@ -133,7 +114,7 @@ const Dashboard = () => {
 
                 {/* LEFT: Recent jobs */}
                 <div className="lg:col-span-8">
-                    {!isLoading && jobs.length > 0 && (
+                    {!isLoading && statsData.recentJobs?.length > 0 && (
                         <section>
                             <div className="flex items-center justify-between mb-3">
                                 <h2 className="eyebrow">Recent jobs</h2>
@@ -145,7 +126,7 @@ const Dashboard = () => {
                                 </button>
                             </div>
                             <div className="divide-y divide-knotic-border -mx-2">
-                                {jobs.slice(0, 6).map((job) => {
+                                {statsData.recentJobs.map((job) => {
                                     const dot = statusStyles[job.status]?.dot || 'bg-knotic-muted';
                                     return (
                                         <div

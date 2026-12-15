@@ -1,5 +1,5 @@
 const logger = require('../Utils/logger');
-const { HfInference } = require('@huggingface/inference');
+const { generateCompletion } = require('./aiClient');
 
 const systemPrompt = `
 Convert raw, messy text extracted from a PDF resume into a STRICT, VALID JSON object.
@@ -133,35 +133,22 @@ const extractJSON = (text) => {
 };
 
 /**
- * Normalize resume text into structured JSON using Hugging Face
+ * Normalize resume text into structured JSON using the configured AI provider
  * @param {string} rawText - Raw text extracted from PDF
  * @returns {Promise<Object>} Structured resume data
  */
 const normalizeResume = async (rawText) => {
-  if (!process.env.HUGGINGFACE_API_KEY) {
-    throw new Error('HUGGINGFACE_API_KEY is not configured');
-  }
-
-  const hf = new HfInference(process.env.HUGGINGFACE_API_KEY);
-  const model = process.env.HUGGINGFACE_MODEL || 'meta-llama/Llama-3.3-70B-Instruct';
-
   const prompt = `${systemPrompt}\n\nRESUME TEXT:\n${rawText}`;
 
   try {
-    const response = await hf.chatCompletion({
-      model: model,
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: 4000
-    });
-
-    const text = response.choices[0].message.content;
+    const { text } = await generateCompletion(prompt, { maxTokens: 4000 });
 
     const cleanJSON = extractJSON(text);
     const parsed = JSON.parse(cleanJSON);
 
     return parsed;
   } catch (error) {
-    logger.error({ err: error.message }, 'Hugging Face API Error Details');
+    logger.error({ err: error.message }, 'Resume Parser AI Error Details');
     if (error instanceof SyntaxError) {
       throw new Error('LLM_PARSE_ERROR: Failed to parse LLM response as JSON');
     }

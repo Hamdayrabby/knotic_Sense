@@ -8,6 +8,7 @@ import ResumeUploader from '../components/resume/ResumeUploader';
 import ResumeHistory from '../components/resume/ResumeHistory';
 import CandidateProfile from '../components/resume/CandidateProfile';
 import AtsReadiness from '../components/resume/AtsReadiness';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { FileText as FileTextIcon } from 'lucide-react';
 
 // @react-pdf/renderer is ~1.3MB — only load it if the user opens the PDF viewer
@@ -23,6 +24,8 @@ const Resume = () => {
     const [activeTab, setActiveTab] = useState('overview');
     const [activeResumeId, setActiveResumeId] = useState(null);
     const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+    const [deleteTargetId, setDeleteTargetId] = useState(null);
+    const [isDeletingResume, setIsDeletingResume] = useState(false);
     // Which historical CV is being viewed (null = the current/default one)
     const [viewedResumeId, setViewedResumeId] = useState(null);
 
@@ -48,10 +51,16 @@ const Resume = () => {
         }];
     }
 
-    const handleDeleteResume = async (resumeId, e) => {
+    const handleDeleteResume = (resumeId, e) => {
         e.stopPropagation();
-        if (!window.confirm('Are you sure you want to delete this resume?')) return;
+        setDeleteTargetId(resumeId);
+    };
 
+    const confirmDeleteResume = async () => {
+        const resumeId = deleteTargetId;
+        if (!resumeId) return;
+
+        setIsDeletingResume(true);
         try {
             const res = await api.delete(`/resume/${resumeId}`);
             const updatedResumes = res.data.data;
@@ -72,6 +81,7 @@ const Resume = () => {
 
             setUser(updatedUser);
             localStorage.setItem('knotic_user', JSON.stringify(updatedUser));
+            setDeleteTargetId(null);
             toast.success('Resume deleted');
         } catch (error) {
             console.error('Delete failed:', error);
@@ -452,6 +462,16 @@ const Resume = () => {
                     data={resumeData}
                 />
             </Suspense>
+
+            <ConfirmDialog
+                isOpen={!!deleteTargetId}
+                onClose={() => setDeleteTargetId(null)}
+                onConfirm={confirmDeleteResume}
+                title="Delete Resume"
+                message="Are you sure you want to delete this resume? This action cannot be undone."
+                confirmText="Delete"
+                isLoading={isDeletingResume}
+            />
         </div>
     );
 };

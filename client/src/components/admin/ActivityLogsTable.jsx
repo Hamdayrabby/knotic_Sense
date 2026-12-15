@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search } from 'lucide-react';
+import Pagination from '../ui/Pagination';
 
-const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
 const fmtDateTime = (d) =>
   d ? new Date(d).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
@@ -8,44 +8,64 @@ const Skeleton = ({ className = '' }) => (
   <div className={`animate-pulse bg-knotic-subtle rounded ${className}`} />
 );
 
-const Pagination = ({ page, total, limit, onPage }) => {
-  const totalPages = Math.ceil(total / limit);
-  if (totalPages <= 1) return null;
-  return (
-    <div className="flex items-center justify-between mt-4 text-[13px] text-knotic-muted">
-      <span className="tabular-nums">
-        {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {fmt(total)}
-      </span>
-      <div className="flex items-center gap-1">
-        <button
-          disabled={page === 1}
-          onClick={() => onPage(page - 1)}
-          className="p-1.5 rounded-md hover:bg-knotic-subtle hover:text-knotic-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-        >
-          <ChevronLeft size={15} />
-        </button>
-        <span className="px-2.5 tabular-nums">{page} / {totalPages}</span>
-        <button
-          disabled={page === totalPages}
-          onClick={() => onPage(page + 1)}
-          className="p-1.5 rounded-md hover:bg-knotic-subtle hover:text-knotic-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-        >
-          <ChevronRight size={15} />
-        </button>
-      </div>
-    </div>
-  );
-};
+const ACTION_OPTIONS = [
+  'login',
+  'logout',
+  'logout_all',
+  'register',
+  'email_verified',
+  'job_created',
+  'job_updated',
+  'job_deleted',
+  'resume_uploaded',
+  'resume_analyzed',
+  'password_changed',
+  'password_reset',
+  'profile_updated',
+];
 
 const ActivityLogsTable = ({
   logs,
   logsTotal,
   logsPage,
+  logsLimit = 20,
+  logsSearch = '',
+  logsAction = '',
   logsLoading,
+  onSearchChange,
+  onActionFilterChange,
   onPageChange,
+  onLimitChange,
 }) => {
   return (
     <div>
+      {(onSearchChange || onActionFilterChange) && (
+        <div className="flex flex-wrap gap-2 mb-4">
+          {onSearchChange && (
+            <div className="relative w-64">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-knotic-muted pointer-events-none" />
+              <input
+                value={logsSearch}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Search user email or target…"
+                className="field !h-9 !pl-9 text-[13px]"
+              />
+            </div>
+          )}
+          {onActionFilterChange && (
+            <select
+              value={logsAction}
+              onChange={(e) => onActionFilterChange(e.target.value)}
+              className="field !h-9 !w-auto !pr-8 text-[13px]"
+            >
+              <option value="">All actions</option>
+              {ACTION_OPTIONS.map((a) => (
+                <option key={a} value={a}>{a.replace(/_/g, ' ')}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
       <div className="border border-knotic-border rounded-lg overflow-hidden bg-knotic-card">
         <table className="w-full text-sm">
           <thead>
@@ -90,7 +110,13 @@ const ActivityLogsTable = ({
           </tbody>
         </table>
       </div>
-      <Pagination page={logsPage} total={logsTotal} limit={20} onPage={onPageChange} />
+      <Pagination
+        page={logsPage}
+        total={logsTotal}
+        limit={logsLimit}
+        onPage={onPageChange}
+        onLimitChange={onLimitChange}
+      />
     </div>
   );
 };

@@ -52,6 +52,17 @@ export const AuthProvider = ({ children }) => {
         return response.data;
     };
 
+    // Google OAuth login/register function
+    const googleLogin = async (credential) => {
+        const response = await api.post('/auth/google', { credential });
+        const { user: userData } = response.data.data;
+
+        setUser(userData);
+        localStorage.setItem('knotic_user', JSON.stringify(userData));
+
+        return response.data;
+    };
+
     // Logout function
     const logout = async () => {
         try {
@@ -68,6 +79,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         register,
+        googleLogin,
         logout,
         setUser: (userData) => {
             setUser(userData);

@@ -1,5 +1,5 @@
 const logger = require('../Utils/logger');
-const { HfInference } = require('@huggingface/inference');
+const { generateCompletion } = require('./aiClient');
 
 const extractJSON = (text) => {
     const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
@@ -13,13 +13,6 @@ const extractJSON = (text) => {
  * @returns {Promise<Object>}
  */
 const parseJD = async (jobDescriptionText) => {
-    if (!process.env.HUGGINGFACE_API_KEY) {
-        throw new Error('HUGGINGFACE_API_KEY is not configured');
-    }
-
-    const hf = new HfInference(process.env.HUGGINGFACE_API_KEY);
-    const model = process.env.HUGGINGFACE_MODEL || 'meta-llama/Llama-3.3-70B-Instruct';
-
     const prompt = `
 You are a Job Description Parsing Engine. Extract structured data from the following job description text.
 
@@ -54,13 +47,7 @@ OUTPUT JSON SCHEMA:
 `;
 
     try {
-        const response = await hf.chatCompletion({
-            model: model,
-            messages: [{ role: 'user', content: prompt }],
-            max_tokens: 2000
-        });
-
-        const text = response.choices[0].message.content;
+        const { text } = await generateCompletion(prompt, { maxTokens: 2000 });
         const cleanJSON = extractJSON(text);
         return JSON.parse(cleanJSON);
     } catch (error) {

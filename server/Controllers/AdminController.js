@@ -1,9 +1,18 @@
 const User = require('../Models/User');
 const Job = require('../Models/Job');
 const ActivityLog = require('../Models/ActivityLog');
+const AiConfig = require('../Models/AiConfig');
 const logger = require('../Utils/logger');
 const { sendMail } = require('../Utils/mailer');
 const { notificationEmail } = require('../Utils/emailTemplates');
+const { normalizeBaseUrl, verifyAndListModels } = require('../Utils/aiClient');
+
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const parsePagination = (query, defaultLimit = 20) => {
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || defaultLimit));
+    return { page, limit, skip: (page - 1) * limit };
+};
 
 // @desc    Get platform-wide statistics
 // @route   GET /api/admin/stats
@@ -179,24 +188,27 @@ const getStats = async (req, res) => {
 };
 
 // @desc    Get all users with their job counts
-// @route   GET /api/admin/users?page=1&limit=20&search=term
+// @route   GET /api/admin/users?page=1&limit=20&search=term&role=user&suspended=true
 // @access  Private/Admin
 const getUsers = async (req, res) => {
     try {
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 20;
-        const skip = (page - 1) * limit;
-        const search = req.query.search || '';
+        const { page, limit, skip } = parsePagination(req.query, 20);
+        const search = (req.query.search || '').trim();
+        const role = req.query.role;
+        const suspended = req.query.suspended;
 
-        // Build search filter
-        const filter = search
-            ? {
-                $or: [
-                    { name: { $regex: search, $options: 'i' } },
-                    { email: { $regex: search, $options: 'i' } }
-                ]
-            }
-            : {};
+        // Build filter
+        const filter = {};
+        if (search) {
+            const safeRegex = new RegExp(escapeRegex(search), 'i');
+            filter.$or = [{ name: safeRegex }, { email: safeRegex }];
+        }
+        if (role === 'user' || role === 'admin') {
+            filter.role = role;
+        }
+        if (suspended === 'true' || suspended === 'false') {
+            filter.isSuspended = suspended === 'true';
+        }
 
         const [users, total] = await Promise.all([
             User.find(filter)
@@ -231,7 +243,7 @@ const getUsers = async (req, res) => {
                 page,
                 limit,
                 total,
-                pages: Math.ceil(total / limit)
+                pages: Math.ceil(total / limit) || 1
             }
         });
     } catch (error) {
@@ -292,19 +304,15 @@ const deleteUser = async (req, res) => {
 // @access  Private/Admin
 const getJobs = async (req, res) => {
     try {
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 20;
-        const skip = (page - 1) * limit;
-        const search = req.query.search || '';
+        const { page, limit, skip } = parsePagination(req.query, 20);
+        const search = (req.query.search || '').trim();
         const statusFilter = req.query.status || '';
 
         // Build filter
         const filter = {};
         if (search) {
-            filter.$or = [
-                { company: { $regex: search, $options: 'i' } },
-                { position: { $regex: search, $options: 'i' } }
-            ];
+            const safeRegex = new RegExp(escapeRegex(search), 'i');
+            filter.$or = [{ company: safeRegex }, { position: safeRegex }];
         }
         if (statusFilter) {
             filter.status = statusFilter;
@@ -328,7 +336,7 @@ const getJobs = async (req, res) => {
                 page,
                 limit,
                 total,
-                pages: Math.ceil(total / limit)
+                pages: Math.ceil(total / limit) || 1
             }
         });
     } catch (error) {
@@ -543,14 +551,16 @@ const exportJobs = async (req, res) => {
 // @access  Private/Admin
 const getActivityLog = async (req, res) => {
     try {
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 20;
-        const skip = (page - 1) * limit;
-        const { userId, action } = req.query;
+        const { page, limit, skip } = parsePagination(req.query, 20);
+        const { userId, action, search } = req.query;
 
         const filter = {};
         if (userId) filter.user = userId;
         if (action) filter.action = action;
+        if (search && search.trim()) {
+            const safeRegex = new RegExp(escapeRegex(search.trim()), 'i');
+            filter.$or = [{ userEmail: safeRegex }, { target: safeRegex }];
+        }
 
         const [logs, total] = await Promise.all([
             ActivityLog.find(filter)
@@ -569,7 +579,7 @@ const getActivityLog = async (req, res) => {
                 page,
                 limit,
                 total,
-                pages: Math.ceil(total / limit)
+                pages: Math.ceil(total / limit) || 1
             }
         });
     } catch (error) {
@@ -606,6 +616,258 @@ const emailUser = async (req, res) => {
     }
 };
 
+// ─── AI Provider Config Management ──────────────────────────────────────────
+
+const maskApiKey = (key = '') => {
+    if (!key) return '';
+    if (key.length <= 8) return '••••';
+    return `${key.slice(0, 4)}••••${key.slice(-4)}`;
+};
+
+const sanitizeProvider = (p) => ({
+    _id: p._id,
+    name: p.name,
+    baseUrl: p.baseUrl,
+    hasApiKey: Boolean(p.apiKey),
+    apiKeyMasked: maskApiKey(p.apiKey),
+    model: p.model,
+    availableModels: p.availableModels || [],
+    isPrimary: Boolean(p.isPrimary),
+    isActive: Boolean(p.isActive),
+    lastVerifiedAt: p.lastVerifiedAt || null,
+    updatedAt: p.updatedAt || null
+});
+
+const getOrCreateAiConfig = async () => {
+    let config = await AiConfig.findOne({ key: 'default' });
+    if (!config) {
+        config = await AiConfig.create({ key: 'default', providers: [] });
+    }
+    return config;
+};
+
+// @desc    Get configured AI providers (API keys masked)
+// @route   GET /api/admin/ai-config
+// @access  Private/Admin
+const getAiConfig = async (req, res) => {
+    try {
+        const config = await getOrCreateAiConfig();
+        const allProviders = config.providers.map(sanitizeProvider);
+        const total = allProviders.length;
+        const { page, limit, skip } = parsePagination(req.query, 10);
+        const providers = req.query.page
+            ? allProviders.slice(skip, skip + limit)
+            : allProviders;
+
+        res.status(200).json({
+            success: true,
+            data: {
+                providers,
+                pagination: {
+                    page: req.query.page ? page : 1,
+                    limit: req.query.page ? limit : Math.max(total, 1),
+                    total,
+                    pages: req.query.page ? (Math.ceil(total / limit) || 1) : 1
+                },
+                envFallback: {
+                    configured: Boolean(process.env.AI_BASE_URL && process.env.AI_MODEL),
+                    baseUrl: process.env.AI_BASE_URL || '',
+                    model: process.env.AI_MODEL || ''
+                }
+            }
+        });
+    } catch (error) {
+        logger.error({ err: error }, 'Admin getAiConfig error');
+        res.status(500).json({ success: false, message: 'Failed to load AI configuration' });
+    }
+};
+
+// @desc    Verify provider Base URL + API key and fetch available models
+// @route   POST /api/admin/ai-config/verify
+// @access  Private/Admin
+const verifyAiProvider = async (req, res) => {
+    try {
+        const { baseUrl, apiKey, providerId } = req.body || {};
+        let effectiveUrl = normalizeBaseUrl(baseUrl);
+        let effectiveKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+
+        if (providerId) {
+            const config = await getOrCreateAiConfig();
+            const existing = config.providers.id(providerId);
+            if (existing) {
+                if (!effectiveUrl) effectiveUrl = existing.baseUrl;
+                if (!effectiveKey) effectiveKey = existing.apiKey || '';
+            }
+        }
+
+        if (!effectiveUrl) {
+            return res.status(400).json({ success: false, message: 'Base URL is required' });
+        }
+
+        const models = await verifyAndListModels({ baseUrl: effectiveUrl, apiKey: effectiveKey });
+
+        if (providerId) {
+            const config = await getOrCreateAiConfig();
+            const existing = config.providers.id(providerId);
+            if (existing && existing.baseUrl === effectiveUrl) {
+                existing.availableModels = models;
+                existing.lastVerifiedAt = new Date();
+                await config.save();
+            }
+        }
+
+        res.status(200).json({
+            success: true,
+            message: `Verified! Found ${models.length} available model${models.length === 1 ? '' : 's'}.`,
+            data: { models }
+        });
+    } catch (error) {
+        const detail = error.response?.data?.error?.message || error.response?.data?.message || error.message;
+        logger.warn({ err: detail }, 'Admin verifyAiProvider failed');
+        res.status(400).json({
+            success: false,
+            message: `Verification failed: ${detail}`
+        });
+    }
+};
+
+// @desc    Add a new AI provider
+// @route   POST /api/admin/ai-config/providers
+// @access  Private/Admin
+const addAiProvider = async (req, res) => {
+    try {
+        const { name, baseUrl, apiKey = '', model, availableModels = [], isPrimary = false, isActive = true } = req.body || {};
+
+        const cleanUrl = normalizeBaseUrl(baseUrl);
+        if (!name?.trim() || !cleanUrl || !model?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: 'Provider name, Base URL, and model are required'
+            });
+        }
+
+        const config = await getOrCreateAiConfig();
+        const shouldBePrimary = Boolean(isPrimary) || config.providers.length === 0;
+
+        if (shouldBePrimary) {
+            config.providers.forEach((p) => { p.isPrimary = false; });
+        }
+
+        config.providers.push({
+            name: name.trim(),
+            baseUrl: cleanUrl,
+            apiKey: String(apiKey || '').trim(),
+            model: model.trim(),
+            availableModels: Array.isArray(availableModels) ? availableModels : [],
+            isPrimary: shouldBePrimary,
+            isActive: Boolean(isActive),
+            lastVerifiedAt: availableModels.length > 0 ? new Date() : null
+        });
+        config.updatedBy = req.user.id;
+        await config.save();
+
+        logger.info({ admin: req.user.id, provider: name.trim(), model: model.trim() }, 'AI provider added');
+
+        res.status(201).json({
+            success: true,
+            message: 'AI provider saved',
+            data: { providers: config.providers.map(sanitizeProvider) }
+        });
+    } catch (error) {
+        logger.error({ err: error }, 'Admin addAiProvider error');
+        res.status(500).json({ success: false, message: 'Failed to add AI provider' });
+    }
+};
+
+// @desc    Update an existing AI provider
+// @route   PUT /api/admin/ai-config/providers/:id
+// @access  Private/Admin
+const updateAiProvider = async (req, res) => {
+    try {
+        const config = await getOrCreateAiConfig();
+        const provider = config.providers.id(req.params.id);
+        if (!provider) {
+            return res.status(404).json({ success: false, message: 'AI provider not found' });
+        }
+
+        const { name, baseUrl, apiKey, clearApiKey, model, availableModels, isPrimary, isActive } = req.body || {};
+
+        if (name !== undefined && name.trim()) provider.name = name.trim();
+        if (baseUrl !== undefined) {
+            const cleanUrl = normalizeBaseUrl(baseUrl);
+            if (!cleanUrl) {
+                return res.status(400).json({ success: false, message: 'Base URL cannot be empty' });
+            }
+            provider.baseUrl = cleanUrl;
+        }
+        if (clearApiKey) {
+            provider.apiKey = '';
+        } else if (typeof apiKey === 'string' && apiKey.trim() !== '') {
+            provider.apiKey = apiKey.trim();
+        }
+        if (model !== undefined && model.trim()) provider.model = model.trim();
+        if (Array.isArray(availableModels)) {
+            provider.availableModels = availableModels;
+            if (availableModels.length > 0) provider.lastVerifiedAt = new Date();
+        }
+        if (isActive !== undefined) provider.isActive = Boolean(isActive);
+        if (isPrimary === true) {
+            config.providers.forEach((p) => { p.isPrimary = false; });
+            provider.isPrimary = true;
+            provider.isActive = true;
+        } else if (isPrimary === false) {
+            provider.isPrimary = false;
+        }
+
+        config.updatedBy = req.user.id;
+        await config.save();
+
+        logger.info({ admin: req.user.id, provider: provider.name, model: provider.model }, 'AI provider updated');
+
+        res.status(200).json({
+            success: true,
+            message: 'AI provider updated',
+            data: { providers: config.providers.map(sanitizeProvider) }
+        });
+    } catch (error) {
+        logger.error({ err: error }, 'Admin updateAiProvider error');
+        res.status(500).json({ success: false, message: 'Failed to update AI provider' });
+    }
+};
+
+// @desc    Delete an AI provider
+// @route   DELETE /api/admin/ai-config/providers/:id
+// @access  Private/Admin
+const deleteAiProvider = async (req, res) => {
+    try {
+        const config = await getOrCreateAiConfig();
+        const provider = config.providers.id(req.params.id);
+        if (!provider) {
+            return res.status(404).json({ success: false, message: 'AI provider not found' });
+        }
+
+        const wasPrimary = provider.isPrimary;
+        provider.deleteOne();
+
+        if (wasPrimary && config.providers.length > 0) {
+            const next = config.providers.find((p) => p.isActive) || config.providers[0];
+            next.isPrimary = true;
+        }
+
+        config.updatedBy = req.user.id;
+        await config.save();
+
+        res.status(200).json({
+            success: true,
+            message: 'AI provider removed',
+            data: { providers: config.providers.map(sanitizeProvider) }
+        });
+    } catch (error) {
+        logger.error({ err: error }, 'Admin deleteAiProvider error');
+        res.status(500).json({ success: false, message: 'Failed to delete AI provider' });
+    }
+};
+
 module.exports = {
     getStats,
     getUsers,
@@ -617,5 +879,10 @@ module.exports = {
     exportUsers,
     exportJobs,
     getActivityLog,
-    emailUser
+    emailUser,
+    getAiConfig,
+    verifyAiProvider,
+    addAiProvider,
+    updateAiProvider,
+    deleteAiProvider
 };

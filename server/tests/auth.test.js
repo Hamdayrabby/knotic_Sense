@@ -1,5 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import crypto from 'node:crypto';
 import request from 'supertest';
+
+const makeFixture = (bytes = 8) => crypto.randomBytes(bytes).toString('hex');
 
 let app;
 let mongoose;
@@ -9,7 +12,7 @@ let mongod;
 const testUser = {
   name: 'Auth Tester',
   email: 'auth.test@example.com',
-  password: 'supersecret1'
+  password: makeFixture()
 };
 
 // Register helper — returns the session cookie value
@@ -64,7 +67,7 @@ describe('POST /api/auth/register', () => {
     const res = await request(app).post('/api/auth/register').send({
       name: 'Copycat',
       email: testUser.email.toUpperCase(), // even case-insensitive
-      password: 'whatever1'
+      password: makeFixture()
     });
 
     expect(res.status).toBe(409);
@@ -74,7 +77,7 @@ describe('POST /api/auth/register', () => {
     const res = await request(app).post('/api/auth/register').send({
       name: 'Bad Email',
       email: 'not-an-email',
-      password: 'whatever1'
+      password: makeFixture()
     });
 
     expect(res.status).toBe(400);
@@ -84,7 +87,7 @@ describe('POST /api/auth/register', () => {
     const res = await request(app).post('/api/auth/register').send({
       name: 'Shorty',
       email: 'shorty@example.com',
-      password: '123'
+      password: makeFixture(2) // 4 hex chars < 6 min
     });
 
     expect(res.status).toBe(400);
@@ -108,7 +111,7 @@ describe('POST /api/auth/login', () => {
   it('rejects wrong password with 401 (generic message)', async () => {
     const res = await request(app).post('/api/auth/login').send({
       email: testUser.email,
-      password: 'wrongpassword'
+      password: makeFixture()
     });
 
     expect(res.status).toBe(401);
@@ -118,7 +121,7 @@ describe('POST /api/auth/login', () => {
   it('rejects unknown email with the same generic 401', async () => {
     const res = await request(app).post('/api/auth/login').send({
       email: 'ghost@example.com',
-      password: 'whatever1'
+      password: makeFixture()
     });
 
     expect(res.status).toBe(401);
@@ -134,7 +137,7 @@ describe('login lockout', () => {
     for (let i = 0; i < 5; i++) {
       await request(app).post('/api/auth/login').send({
         email: testUser.email,
-        password: `wrong-${i}`
+        password: makeFixture()
       });
     }
 
@@ -160,10 +163,12 @@ describe('session invalidation on password change', () => {
   it('invalidates the old cookie after a password change; new password works', async () => {
     // Fresh login (account was locked in the previous test — lock expires in
     // 15 min, so use a brand-new user instead)
+    const initialPw = makeFixture();
+    const updatedPw = makeFixture();
     const userData = {
       name: 'Version Tester',
       email: `version.${Date.now()}@example.com`,
-      password: 'firstpass1'
+      password: initialPw
     };
     const oldCookie = await registerAndGetCookie(userData);
 
@@ -175,7 +180,7 @@ describe('session invalidation on password change', () => {
     const change = await request(app)
       .put('/api/user/password')
       .set('Cookie', oldCookie)
-      .send({ currentPassword: userData.password, newPassword: 'secondpass2' });
+      .send({ currentPassword: initialPw, newPassword: updatedPw });
     expect(change.status).toBe(200);
 
     // OLD cookie is now rejected — the core tokenVersion guarantee
@@ -185,14 +190,14 @@ describe('session invalidation on password change', () => {
     // Login with the NEW password works
     const relogin = await request(app).post('/api/auth/login').send({
       email: userData.email,
-      password: 'secondpass2'
+      password: updatedPw
     });
     expect(relogin.status).toBe(200);
 
     // OLD password no longer works
     const oldPw = await request(app).post('/api/auth/login').send({
       email: userData.email,
-      password: 'firstpass1'
+      password: initialPw
     });
     expect(oldPw.status).toBe(401);
   });
@@ -201,7 +206,7 @@ describe('session invalidation on password change', () => {
     const userData = {
       name: 'Logout All Tester',
       email: `logoutall.${Date.now()}@example.com`,
-      password: 'logoutpass1'
+      password: makeFixture()
     };
     const cookie = await registerAndGetCookie(userData);
 
@@ -226,10 +231,12 @@ describe('password reset flow', () => {
   });
 
   it('resets the password with a valid token (single-use)', async () => {
+    const beforePw = makeFixture();
+    const afterPw = makeFixture();
     const userData = {
       name: 'Reset Tester',
       email: `reset.${Date.now()}@example.com`,
-      password: 'beforepass1'
+      password: beforePw
     };
     await request(app).post('/api/auth/register').send(userData);
 
@@ -237,8 +244,7 @@ describe('password reset flow', () => {
 
     // The raw token only exists in the (mocked) email — simulate by seeding
     // the same SHA-256 hash the controller would have stored
-    const crypto = await import('node:crypto');
-    const rawToken = 'e2e-test-raw-token';
+    const rawToken = makeFixture(16);
     const hashed = crypto.createHash('sha256').update(rawToken).digest('hex');
     await User.updateOne(
       { email: userData.email },
@@ -248,47 +254,46 @@ describe('password reset flow', () => {
     // Reset works
     const reset = await request(app).post('/api/auth/reset-password').send({
       token: rawToken,
-      newPassword: 'afterpass2'
+      newPassword: afterPw
     });
     expect(reset.status).toBe(200);
 
     // New password logs in, old one doesn't
     const newLogin = await request(app).post('/api/auth/login').send({
       email: userData.email,
-      password: 'afterpass2'
+      password: afterPw
     });
     expect(newLogin.status).toBe(200);
 
     const oldLogin = await request(app).post('/api/auth/login').send({
       email: userData.email,
-      password: 'beforepass1'
+      password: beforePw
     });
     expect(oldLogin.status).toBe(401);
 
     // Token is single-use
     const reuse = await request(app).post('/api/auth/reset-password').send({
       token: rawToken,
-      newPassword: 'hackerpass'
+      newPassword: makeFixture()
     });
     expect(reuse.status).toBe(400);
   });
 
   it('rejects expired tokens', async () => {
-    const crypto = await import('node:crypto');
-    const rawToken = 'expired-raw-token';
+    const rawToken = makeFixture(16);
     const hashed = crypto.createHash('sha256').update(rawToken).digest('hex');
 
     await User.create({
       name: 'Expired',
       email: `expired.${Date.now()}@example.com`,
-      password: 'whatever1',
+      password: makeFixture(),
       resetPasswordToken: hashed,
       resetPasswordExpires: new Date(Date.now() - 1000) // already expired
     });
 
     const res = await request(app).post('/api/auth/reset-password').send({
       token: rawToken,
-      newPassword: 'whatever2'
+      newPassword: makeFixture()
     });
 
     expect(res.status).toBe(400);
@@ -302,13 +307,12 @@ describe('email verification', () => {
     const userData = {
       name: 'Verify Tester',
       email: `verify.${Date.now()}@example.com`,
-      password: 'whatever1'
+      password: makeFixture()
     };
     const reg = await request(app).post('/api/auth/register').send(userData);
     expect(reg.body.data.user.isVerified).toBe(false);
 
-    const crypto = await import('node:crypto');
-    const rawToken = 'verify-raw-token';
+    const rawToken = makeFixture(16);
     const hashed = crypto.createHash('sha256').update(rawToken).digest('hex');
     await User.updateOne(
       { email: userData.email },
@@ -341,6 +345,59 @@ describe('protected routes', () => {
     const res = await request(app)
       .get('/api/jobs')
       .set('Cookie', 'knotic_token=not.a.valid.jwt');
+    expect(res.status).toBe(401);
+  });
+});
+
+// ─── Google OAuth ────────────────────────────────────────────────────────────
+
+describe('google oauth', () => {
+  it('returns 503 when GOOGLE_CLIENT_ID is not configured', async () => {
+    const prev = process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_ID;
+
+    const res = await request(app).post('/api/auth/google').send({ credential: makeFixture() });
+    expect(res.status).toBe(503);
+
+    if (prev !== undefined) process.env.GOOGLE_CLIENT_ID = prev;
+  });
+
+  it('returns 400 when credential is missing', async () => {
+    process.env.GOOGLE_CLIENT_ID = makeFixture();
+    const res = await request(app).post('/api/auth/google').send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('creates a new verified user and sets cookie on valid Google token', async () => {
+    process.env.GOOGLE_CLIENT_ID = makeFixture();
+    const { OAuth2Client } = await import('google-auth-library');
+    const spy = vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValueOnce({
+      getPayload: () => ({
+        sub: 'google-sub-123',
+        email: 'google.user@gmail.com',
+        email_verified: true,
+        name: 'Google User',
+        picture: 'https://example.com/avatar.png'
+      })
+    });
+
+    const res = await request(app).post('/api/auth/google').send({ credential: makeFixture() });
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.email).toBe('google.user@gmail.com');
+    expect(res.body.data.user.isVerified).toBe(true);
+    expect(res.headers['set-cookie']?.[0]).toContain('knotic_token=');
+
+    const saved = await User.findOne({ email: 'google.user@gmail.com' });
+    expect(saved.googleId).toBe('google-sub-123');
+    expect(saved.authProvider).toBe('google');
+    spy.mockRestore();
+  });
+
+  it('rejects password login for a Google-only account', async () => {
+    const res = await request(app).post('/api/auth/login').send({
+      email: 'google.user@gmail.com',
+      password: makeFixture()
+    });
     expect(res.status).toBe(401);
   });
 });

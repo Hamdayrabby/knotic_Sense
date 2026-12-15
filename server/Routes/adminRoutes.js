@@ -12,7 +12,12 @@ const {
     exportUsers,
     exportJobs,
     getActivityLog,
-    emailUser
+    emailUser,
+    getAiConfig,
+    verifyAiProvider,
+    addAiProvider,
+    updateAiProvider,
+    deleteAiProvider
 } = require('../Controllers/AdminController');
 
 // All routes require authentication + admin role
@@ -73,5 +78,12 @@ router.get('/activity', getActivityLog);
 // @desc    Email a user
 // @access  Private/Admin
 router.post('/users/:id/email', emailUser);
+
+// ── AI Provider Configuration ────────────────────────────────────────────────
+router.get('/ai-config', getAiConfig);
+router.post('/ai-config/verify', verifyAiProvider);
+router.post('/ai-config/providers', addAiProvider);
+router.put('/ai-config/providers/:id', updateAiProvider);
+router.delete('/ai-config/providers/:id', deleteAiProvider);
 
 module.exports = router;

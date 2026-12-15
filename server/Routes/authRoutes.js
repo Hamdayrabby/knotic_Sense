@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { register, login, forgotPassword, resetPassword, verifyEmail } = require('../Controllers/AuthController');
+const { register, login, googleLogin, forgotPassword, resetPassword, verifyEmail } = require('../Controllers/AuthController');
 const { clearAuthCookie } = require('../Utils/cookies');
 
 // @route   POST /api/auth/register
@@ -12,6 +12,11 @@ router.post('/register', register);
 // @desc    Login user
 // @access  Public
 router.post('/login', login);
+
+// @route   POST /api/auth/google
+// @desc    Login or register using a Google ID token
+// @access  Public
+router.post('/google', googleLogin);
 
 // @route   POST /api/auth/forgot-password
 // @desc    Send a password reset link to the user's email

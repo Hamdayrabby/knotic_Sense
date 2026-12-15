@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import crypto from 'node:crypto';
 import request from 'supertest';
+
+const makeFixture = () => crypto.randomBytes(8).toString('hex');
 
 let app;
 let mongoose;
@@ -8,7 +11,7 @@ let mongod;
 const userData = {
   name: 'Jobs Tester',
   email: `jobs.${Date.now()}@example.com`,
-  password: 'whatever1'
+  password: makeFixture()
 };
 
 let cookie;
@@ -127,7 +130,7 @@ describe('GET /api/jobs/:id', () => {
     const reg = await request(app).post('/api/auth/register').send({
       name: 'Other User',
       email: `other.${Date.now()}@example.com`,
-      password: 'whatever1'
+      password: makeFixture()
     });
     const otherCookie = reg.headers['set-cookie'][0].split(';')[0];
 

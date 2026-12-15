@@ -1,19 +1,13 @@
 const logger = require('../Utils/logger');
-const { HfInference } = require('@huggingface/inference');
+const { generateCompletion } = require('./aiClient');
 
 /**
- * Generate a personalized cover letter using Hugging Face LLM
+ * Generate a personalized cover letter using the configured AI provider
  * @param {Object} resumeStructured - The parsed candidate resume
  * @param {String} jobDescription - The target job description
  * @returns {Promise<String>} - The generated cover letter text
  */
 const generateCoverLetter = async (resumeStructured, jobDescription) => {
-    if (!process.env.HUGGINGFACE_API_KEY) {
-        throw new Error('HUGGINGFACE_API_KEY is not configured');
-    }
-
-    const hf = new HfInference(process.env.HUGGINGFACE_API_KEY);
-    const model = process.env.HUGGINGFACE_MODEL || 'meta-llama/Llama-3.3-70B-Instruct';
 
     // Build context strings from resume structured data
     const skills = resumeStructured?.skills?.join(', ') || 'Various skills';
@@ -50,14 +44,10 @@ REQUIREMENTS:
 `;
 
     try {
-        const response = await hf.chatCompletion({
-            model,
-            messages: [{ role: 'user', content: prompt }],
-            max_tokens: 1000,
+        const { text: letter } = await generateCompletion(prompt, {
+            maxTokens: 1000,
             temperature: 0.7,
         });
-
-        const letter = response.choices[0]?.message?.content?.trim();
         if (!letter) throw new Error('Empty response from AI model');
 
         return letter;

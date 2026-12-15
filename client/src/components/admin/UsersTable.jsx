@@ -1,49 +1,19 @@
 import { useState } from 'react';
-import {
-  Search, Download, Mail, Shield, ShieldOff, Trash2,
-  ChevronLeft, ChevronRight
-} from 'lucide-react';
+import { Search, Download, Mail, Shield, ShieldOff, Trash2 } from 'lucide-react';
+import Pagination from '../ui/Pagination';
+import ConfirmDialog from '../ui/ConfirmDialog';
 
-const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString() : '—');
 
 const Skeleton = ({ className = '' }) => (
   <div className={`animate-pulse bg-knotic-subtle rounded ${className}`} />
 );
 
-const Pagination = ({ page, total, limit, onPage }) => {
-  const totalPages = Math.ceil(total / limit);
-  if (totalPages <= 1) return null;
-  return (
-    <div className="flex items-center justify-between mt-4 text-[13px] text-knotic-muted">
-      <span className="tabular-nums">
-        {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {fmt(total)}
-      </span>
-      <div className="flex items-center gap-1">
-        <button
-          disabled={page === 1}
-          onClick={() => onPage(page - 1)}
-          className="p-1.5 rounded-md hover:bg-knotic-subtle hover:text-knotic-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-        >
-          <ChevronLeft size={15} />
-        </button>
-        <span className="px-2.5 tabular-nums">{page} / {totalPages}</span>
-        <button
-          disabled={page === totalPages}
-          onClick={() => onPage(page + 1)}
-          className="p-1.5 rounded-md hover:bg-knotic-subtle hover:text-knotic-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-        >
-          <ChevronRight size={15} />
-        </button>
-      </div>
-    </div>
-  );
-};
-
 const UsersTable = ({
   users,
   usersTotal,
   usersPage,
+  usersLimit = 15,
   usersSearch,
   usersRole,
   usersSuspended,
@@ -53,6 +23,7 @@ const UsersTable = ({
   onRoleFilterChange,
   onSuspendedFilterChange,
   onPageChange,
+  onLimitChange,
   onExport,
   onEmailUser,
   onRoleChange,
@@ -200,32 +171,28 @@ const UsersTable = ({
           </tbody>
         </table>
       </div>
-      <Pagination page={usersPage} total={usersTotal} limit={15} onPage={onPageChange} />
+      <Pagination
+        page={usersPage}
+        total={usersTotal}
+        limit={usersLimit}
+        onPage={onPageChange}
+        onLimitChange={onLimitChange}
+      />
 
       {/* Deletion Dialog */}
-      {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 fade-in">
-          <div className="bg-knotic-card border border-knotic-border rounded-xl shadow-xl p-6 max-w-sm w-full overlay-in">
-            <h3 className="text-knotic-text font-semibold text-[15px] mb-2">Confirm delete</h3>
-            <p className="text-knotic-muted text-sm leading-relaxed mb-6">
-              Permanently delete user <span className="text-knotic-text font-medium">{confirmDelete.label}</span>?
-              All their jobs will also be deleted. This cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setConfirmDelete(null)} className="btn-secondary btn-sm !h-9 !px-4">
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="inline-flex items-center justify-center h-9 px-4 rounded-md bg-knotic-error text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
-              >
-                {deleting ? 'Deleting…' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        isOpen={!!confirmDelete}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={handleDelete}
+        title="Confirm delete"
+        message={
+          confirmDelete
+            ? `Permanently delete user ${confirmDelete.label}? All their jobs will also be deleted. This cannot be undone.`
+            : ''
+        }
+        confirmText="Delete"
+        isLoading={deleting}
+      />
     </div>
   );
 };

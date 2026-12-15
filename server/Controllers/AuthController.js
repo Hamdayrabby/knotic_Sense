@@ -1,11 +1,24 @@
 const mongoose = require('mongoose');
 const crypto = require('crypto');
+const { OAuth2Client } = require('google-auth-library');
 const User = require('../Models/User');
 const ActivityLog = require('../Models/ActivityLog');
 const logger = require('../Utils/logger');
 const { sendMail } = require('../Utils/mailer');
 const { setAuthCookie } = require('../Utils/cookies');
 const { resetPasswordEmail, verificationEmail } = require('../Utils/emailTemplates');
+
+const formatUserResponse = (user) => ({
+  id: user._id,
+  email: user.email,
+  name: user.name,
+  role: user.role,
+  isVerified: user.isVerified,
+  profilePicture: user.profilePicture,
+  resumeStructured: user.resumeStructured,
+  resumes: user.resumes,
+  createdAt: user.createdAt
+});
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
@@ -98,17 +111,7 @@ const register = async (req, res) => {
       success: true,
       message: 'User registered successfully',
       data: {
-        user: {
-          id: user._id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          isVerified: user.isVerified,
-          profilePicture: user.profilePicture,
-          resumeStructured: user.resumeStructured,
-          resumes: user.resumes,
-          createdAt: user.createdAt
-        },
+        user: formatUserResponse(user),
         token
       }
     });
@@ -177,6 +180,14 @@ const login = async (req, res) => {
       });
     }
 
+    // Account created via Google without a local password
+    if (!user.password) {
+      return res.status(401).json({
+        success: false,
+        message: 'This account uses Google Sign-In. Please continue with Google or reset your password.'
+      });
+    }
+
     // Brute-force protection: temporarily lock after 5 failed attempts
     if (user.lockUntil && user.lockUntil > Date.now()) {
       const minutesLeft = Math.ceil((user.lockUntil - Date.now()) / (60 * 1000));
@@ -233,17 +244,7 @@ const login = async (req, res) => {
       success: true,
       message: 'Login successful',
       data: {
-        user: {
-          id: user._id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          isVerified: user.isVerified,
-          profilePicture: user.profilePicture,
-          resumeStructured: user.resumeStructured,
-          resumes: user.resumes,
-          createdAt: user.createdAt
-        },
+        user: formatUserResponse(user),
         token
       }
     });
@@ -430,9 +431,126 @@ const verifyEmail = async (req, res) => {
   }
 };
 
+// @desc    Login or register user with a Google ID token
+// @route   POST /api/auth/google
+// @access  Public
+const googleLogin = async (req, res) => {
+  try {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      return res.status(503).json({
+        success: false,
+        message: 'Google Sign-In is not configured on the server'
+      });
+    }
+
+    const { credential } = req.body || {};
+    if (!credential) {
+      return res.status(400).json({
+        success: false,
+        message: 'Google credential token is required'
+      });
+    }
+
+    const client = new OAuth2Client(clientId);
+    let payload;
+    try {
+      const ticket = await client.verifyIdToken({
+        idToken: credential,
+        audience: clientId
+      });
+      payload = ticket.getPayload();
+    } catch (verifyError) {
+      logger.warn({ err: verifyError }, 'Invalid Google ID token');
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid or expired Google credential'
+      });
+    }
+
+    if (!payload?.email || !payload.email_verified) {
+      return res.status(401).json({
+        success: false,
+        message: 'Google account email must be verified'
+      });
+    }
+
+    const normalizedEmail = payload.email.toLowerCase();
+    let user = await User.findOne({
+      $or: [{ googleId: payload.sub }, { email: normalizedEmail }]
+    });
+
+    if (user) {
+      if (user.isSuspended) {
+        return res.status(403).json({
+          success: false,
+          message: 'Your account has been suspended'
+        });
+      }
+
+      let modified = false;
+      if (!user.googleId) {
+        user.googleId = payload.sub;
+        modified = true;
+      }
+      if (!user.isVerified) {
+        user.isVerified = true;
+        modified = true;
+      }
+      if (!user.profilePicture && payload.picture) {
+        user.profilePicture = payload.picture;
+        modified = true;
+      }
+      if (user.loginAttempts > 0 || user.lockUntil) {
+        user.loginAttempts = 0;
+        user.lockUntil = null;
+        modified = true;
+      }
+      if (modified) {
+        await user.save();
+      }
+    } else {
+      if (mongoose.connection.readyState !== 1) {
+        return res.status(503).json({
+          success: false,
+          message: 'Database connection not ready. Please try again.'
+        });
+      }
+
+      user = await User.create({
+        email: normalizedEmail,
+        name: payload.name || normalizedEmail.split('@')[0],
+        googleId: payload.sub,
+        authProvider: 'google',
+        isVerified: true,
+        profilePicture: payload.picture || null
+      });
+    }
+
+    const token = user.generateToken();
+    setAuthCookie(res, token);
+
+    res.status(200).json({
+      success: true,
+      message: 'Login successful',
+      data: {
+        user: formatUserResponse(user),
+        token
+      }
+    });
+  } catch (error) {
+    logger.error({ err: error }, 'Google login error');
+    res.status(500).json({
+      success: false,
+      message: 'Server error during Google login'
+    });
+  }
+};
+
 module.exports = {
   register,
   login,
+  googleLogin,
   forgotPassword,
   resetPassword,
   verifyEmail

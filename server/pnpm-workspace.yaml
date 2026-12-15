@@ -1,3 +1,5 @@
+allowBuilds:
+  mongodb-memory-server: set this to true or false
 # pnpm 11 settings (package.json "pnpm" field is no longer read)
 onlyBuiltDependencies:
   - mongodb-memory-server

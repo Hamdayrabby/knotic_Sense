@@ -12,3 +12,6 @@ walkthrough.md
 task.md
 *.log
 
+
+# Security scanner output
+.mimosa/
