@@ -2,28 +2,112 @@ import { useEffect, useState, createElement } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
-    Target,
-    Brain,
-    FileText,
-    Briefcase,
-    Upload,
-    PenLine,
-    BarChart3,
     ArrowRight,
+    Check,
+    X,
     Github,
     Menu,
-    X,
-    Check,
+    FileText,
+    Gauge,
+    FileSearch,
+    ListChecks,
+    LayoutList,
 } from 'lucide-react';
+import ScoreGauge from '../components/job-details/ScoreGauge';
 
-import FeatureCard from '../components/landing/FeatureCard';
-import StepCard from '../components/landing/StepCard';
+/* ─────────────────────────── primitives ─────────────────────────── */
 
-/* ═══════════════════════════════ LANDING PAGE ═══════════════════════════════ */
+const chipStyles = {
+    matched: {
+        color: 'var(--knotic-success)',
+        backgroundColor: 'color-mix(in srgb, var(--knotic-success) 9%, transparent)',
+    },
+    missing: {
+        color: 'var(--knotic-warning)',
+        backgroundColor: 'color-mix(in srgb, var(--knotic-warning) 9%, transparent)',
+    },
+};
+
+const Chip = ({ kind = 'matched', children }) => {
+    const Icon = kind === 'matched' ? Check : X;
+    return (
+        <span
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px]"
+            style={chipStyles[kind]}
+        >
+            <Icon className="w-3 h-3" strokeWidth={2} aria-hidden="true" />
+            {children}
+        </span>
+    );
+};
+
+const SectionHead = ({ index, title, lede, id }) => (
+    <div id={id} className="scroll-mt-24">
+        <div className="flex items-center gap-3 mb-6">
+            <span className="font-mono text-[11px] text-knotic-muted">{index}</span>
+            <span className="h-px flex-1 bg-knotic-border" />
+        </div>
+        <h2 className="text-[1.75rem] md:text-4xl font-medium tracking-[-0.03em] text-knotic-text max-w-[22ch] text-balance">
+            {title}
+        </h2>
+        {lede && <p className="mt-3 text-[15px] text-knotic-muted">{lede}</p>}
+    </div>
+);
+
+const StatusDot = ({ color }) => (
+    <span
+        className="w-1.5 h-1.5 rounded-full shrink-0"
+        style={{ backgroundColor: color }}
+        aria-hidden="true"
+    />
+);
+
+const WeightRow = ({ label, value, note }) => (
+    <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-3.5 border-b border-knotic-border last:border-b-0">
+        <div className="min-w-0">
+            <p className="text-sm text-knotic-text">{label}</p>
+            {note && <p className="mt-0.5 text-[13px] text-knotic-muted leading-relaxed">{note}</p>}
+        </div>
+        <div className="flex items-center gap-3">
+            <div className="hidden sm:block w-28 h-1 rounded-full bg-knotic-subtle overflow-hidden">
+                <div
+                    className="h-full rounded-full bg-knotic-text/45"
+                    style={{ width: `${value}%` }}
+                />
+            </div>
+            <span className="font-mono text-[13px] tabular-nums text-knotic-text w-9 text-right">
+                {value}%
+            </span>
+        </div>
+    </div>
+);
+
+const PipelineRow = ({ company, role, status, dot, score, next }) => (
+    <div className="grid grid-cols-[1fr_auto] sm:grid-cols-[1.4fr_1fr_104px_84px] items-center gap-x-6 gap-y-1 py-4 border-b border-knotic-border last:border-b-0">
+        <div className="min-w-0">
+            <p className="text-sm font-medium text-knotic-text truncate">{company}</p>
+            <p className="text-[13px] text-knotic-muted truncate mt-0.5 sm:hidden">{role}</p>
+        </div>
+        <p className="hidden sm:block text-[13px] text-knotic-muted truncate">{role}</p>
+        <div className="flex items-center gap-2 justify-self-end sm:justify-self-start">
+            <StatusDot color={dot} />
+            <span className="text-[13px] text-knotic-text whitespace-nowrap">{status}</span>
+        </div>
+        <div className="hidden sm:flex items-center gap-3 justify-end">
+            <span className="text-[11px] text-knotic-muted whitespace-nowrap">{next}</span>
+            <span className="font-mono text-[13px] tabular-nums text-knotic-muted w-8 text-right">
+                {score || 'n/a'}
+            </span>
+        </div>
+    </div>
+);
+
+/* ─────────────────────────── page ─────────────────────────── */
+
 const LandingPage = () => {
     const { isAuthenticated } = useAuth();
     const navigate = useNavigate();
-    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
 
     useEffect(() => {
@@ -31,378 +115,580 @@ const LandingPage = () => {
     }, [isAuthenticated, navigate]);
 
     useEffect(() => {
-        const onScroll = () => setScrolled(window.scrollY > 24);
+        const onScroll = () => setScrolled(window.scrollY > 16);
         window.addEventListener('scroll', onScroll, { passive: true });
         return () => window.removeEventListener('scroll', onScroll);
     }, []);
 
-    const features = [
+    const navLinks = [
+        { href: '#workspace', label: 'Workspace' },
+        { href: '#report', label: 'Sample report' },
+        { href: '#scoring', label: 'Scoring' },
+        { href: '#limits', label: 'Limits' },
+    ];
+
+    const capabilities = [
         {
-            icon: Target,
-            title: 'ATS score analysis',
-            description: 'Get an instant ATS-readiness score — completeness, formatting, and keyword richness checked before you apply.',
+            icon: Gauge,
+            title: 'CV score',
+            body: '0 to 100 on completeness, keywords, and format.',
         },
         {
-            icon: Brain,
-            title: 'AI role suggestions',
-            description: 'Upload your CV and let AI analyze your profile to suggest the roles that genuinely fit your skills and experience.',
+            icon: FileSearch,
+            title: 'Job match',
+            body: 'A score, the matched keywords, and the gaps.',
         },
         {
-            icon: FileText,
-            title: 'CV vs JD gap analysis',
-            description: 'Compare your CV against any job description. See exactly which keywords are missing and which already match.',
+            icon: ListChecks,
+            title: 'Suggested roles',
+            body: 'One to three roles that fit the CV.',
         },
         {
-            icon: Briefcase,
-            title: 'Application tracker',
-            description: 'Every application in one pipeline — from saved to offer. Notes, statuses, and tailored CV versions per role.',
+            icon: LayoutList,
+            title: 'Pipeline',
+            body: 'Five stages with notes and next actions.',
         },
     ];
 
     const steps = [
-        {
-            icon: Upload,
-            title: 'Upload your CV',
-            description: 'Upload a PDF to get an instant ATS score and AI-suggested roles that fit your profile.',
-        },
-        {
-            icon: PenLine,
-            title: 'Paste a job description',
-            description: 'Add a job you\'re interested in and paste its description to see the gaps between your CV and the role.',
-        },
-        {
-            icon: BarChart3,
-            title: 'Close the gaps & apply',
-            description: 'Review matched vs missing keywords, act on suggestions, then apply with a tailored CV.',
-        },
+        { title: 'Upload a CV', body: 'Text-based PDF, up to 2 MB.' },
+        { title: 'Paste a job description', body: 'Skills and seniority are parsed, then compared.' },
+        { title: 'Close the gaps', body: 'Rewrite, apply, re-score.' },
+    ];
+
+    const weights = [
+        { label: 'Skills match', value: 40, note: 'Job skills found in the CV.' },
+        { label: 'Experience', value: 25, note: 'Years and relevance.' },
+        { label: 'Education', value: 15, note: 'Degree and field.' },
+        { label: 'Resume quality', value: 15, note: 'Numbers, verbs, specificity.' },
+        { label: 'Formatting', value: 5, note: 'Dates and structure.' },
+    ];
+
+    const pipeline = [
+        { company: 'Northwind', role: 'Senior Frontend Engineer', status: 'Interviewing', dot: 'var(--knotic-warning)', score: '74%', next: 'Follow up Thu' },
+        { company: 'Lumen', role: 'Product Engineer', status: 'Applied', dot: 'var(--knotic-text)', score: '68%', next: 'Send portfolio' },
+        { company: 'Arcadia', role: 'UI Engineer', status: 'Interested', dot: 'var(--knotic-muted)', score: '', next: 'Tailor CV' },
+        { company: 'Halcyon', role: 'Frontend Lead', status: 'Offer', dot: 'var(--knotic-success)', score: '82%', next: 'Reply by Fri' },
+        { company: 'Meridian', role: 'React Developer', status: 'Rejected', dot: 'var(--knotic-error)', score: '54%', next: '' },
+    ];
+
+    const limits = [
+        { q: 'Free plan?', a: 'Three job analyses a month. CV scoring and tracking are not metered.' },
+        { q: 'Which PDFs?', a: 'Text-based, up to 2 MB. No scans.' },
+        { q: 'Does it auto-apply?', a: 'No. You apply yourself.' },
+        { q: 'What is deterministic?', a: 'The job match score. The CV score is model-assessed.' },
+        { q: 'Where is my CV stored?', a: 'With your account. Delete any version.' },
     ];
 
     return (
         <div className="min-h-screen bg-knotic-bg">
+            <a
+                href="#main"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-md focus:bg-knotic-text focus:px-3 focus:py-2 focus:text-sm focus:text-knotic-bg"
+            >
+                Skip to content
+            </a>
 
-            {/* ─── NAVBAR ─── */}
-            <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-200 ${scrolled ? 'bg-knotic-bg/85 backdrop-blur-md border-b border-knotic-border' : 'bg-transparent'}`}>
-                <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                        <span className="w-6 h-6 rounded-md bg-knotic-text text-knotic-bg flex items-center justify-center text-[13px] font-bold">K</span>
-                        <span className="text-[15px] font-semibold tracking-tight text-knotic-text">Knotic Sense</span>
+            {/* ─── NAV ─── */}
+            <header
+                className={`fixed top-0 inset-x-0 z-50 transition-colors duration-200 ${
+                    scrolled
+                        ? 'bg-knotic-bg/90 backdrop-blur-md border-b border-knotic-border'
+                        : 'bg-transparent border-b border-transparent'
+                }`}
+            >
+                <nav className="max-w-[1120px] mx-auto px-6 h-16 flex items-center justify-between" aria-label="Main">
+                    <Link to="/" className="flex items-center gap-2.5" aria-label="Knotic Sense home">
+                        <span className="w-6 h-6 rounded-md bg-knotic-text text-knotic-bg flex items-center justify-center text-[13px] font-semibold">
+                            K
+                        </span>
+                        <span className="text-[15px] font-medium tracking-[-0.01em] text-knotic-text">
+                            Knotic Sense
+                        </span>
+                    </Link>
+
+                    <div className="hidden md:flex items-center gap-7">
+                        {navLinks.map((l) => (
+                            <a
+                                key={l.href}
+                                href={l.href}
+                                className="text-[13px] text-knotic-muted hover:text-knotic-text transition-colors"
+                            >
+                                {l.label}
+                            </a>
+                        ))}
                     </div>
 
                     <div className="hidden md:flex items-center gap-2">
-                        <Link to="/login" className="btn-ghost">
+                        <Link to="/login" className="btn-ghost !h-9 !px-3 !text-[13px]">
                             Sign in
                         </Link>
-                        <Link to="/register" className="btn-primary btn-sm !h-9 !px-4">
-                            Get started
-                            <ArrowRight className="w-3.5 h-3.5" />
+                        <Link to="/register" className="btn-primary btn-sm !h-9">
+                            Create account
                         </Link>
                     </div>
 
                     <button
-                        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                        className="md:hidden p-2 rounded-md text-knotic-muted hover:text-knotic-text hover:bg-knotic-subtle"
+                        type="button"
+                        onClick={() => setMenuOpen((v) => !v)}
+                        className="md:hidden p-2 -mr-2 rounded-md text-knotic-muted hover:text-knotic-text hover:bg-knotic-subtle transition-colors"
+                        aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+                        aria-expanded={menuOpen}
+                        aria-controls="mobile-nav"
                     >
-                        {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                        {menuOpen ? <X className="w-5 h-5" strokeWidth={1.5} /> : <Menu className="w-5 h-5" strokeWidth={1.5} />}
                     </button>
-                </div>
+                </nav>
 
-                {mobileMenuOpen && (
-                    <div className="md:hidden bg-knotic-bg border-b border-knotic-border px-6 py-4 space-y-1">
-                        <Link to="/login" className="block w-full text-left px-3 py-2.5 text-sm font-medium text-knotic-text rounded-lg hover:bg-knotic-subtle transition-colors">
-                            Sign in
-                        </Link>
-                        <Link to="/register" className="block w-full text-center btn-primary mt-2">
-                            Get started free
-                        </Link>
+                {menuOpen && (
+                    <div id="mobile-nav" className="md:hidden bg-knotic-bg border-b border-knotic-border px-6 pt-2 pb-5">
+                        <div className="flex flex-col">
+                            {navLinks.map((l) => (
+                                <a
+                                    key={l.href}
+                                    href={l.href}
+                                    onClick={() => setMenuOpen(false)}
+                                    className="py-2.5 text-sm text-knotic-muted hover:text-knotic-text transition-colors"
+                                >
+                                    {l.label}
+                                </a>
+                            ))}
+                        </div>
+                        <div className="mt-3 pt-4 border-t border-knotic-border flex flex-col gap-2">
+                            <Link to="/login" className="btn-secondary w-full">
+                                Sign in
+                            </Link>
+                            <Link to="/register" className="btn-primary w-full">
+                                Create account
+                            </Link>
+                        </div>
                     </div>
                 )}
-            </nav>
+            </header>
 
-            {/* ─── HERO ─── */}
-            <section className="pt-36 md:pt-44 pb-16 md:pb-24 px-6">
-                <div className="max-w-3xl mx-auto text-center rise-in">
-                    <p className="eyebrow mb-5">CV gap analysis &amp; job tracking</p>
-                    <h1 className="text-[2.75rem] leading-[1.05] md:text-7xl font-semibold tracking-tighter text-knotic-text mb-6">
-                        Know your CV's weak spots before recruiters do.
-                    </h1>
-                    <p className="text-base md:text-lg text-knotic-muted max-w-xl mx-auto mb-10 leading-relaxed">
-                        Compare your CV against any job description, see exactly what's missing, and track every application in one quiet, focused workspace.
-                    </p>
-                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                        <Link
-                            to="/register"
-                            className="group btn-primary !h-11 !px-6 !text-[15px] w-full sm:w-auto"
-                        >
-                            Get started free
-                            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                        </Link>
-                        <a
-                            href="#features"
-                            className="btn-secondary !h-11 !px-6 !text-[15px] w-full sm:w-auto"
-                        >
-                            See how it works
-                        </a>
-                    </div>
-                </div>
+            <main id="main">
+                {/* ─── HERO ─── */}
+                <section className="px-6 pt-32 pb-16 md:pt-40 md:pb-24">
+                    <div className="max-w-[1120px] mx-auto grid gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:items-center lg:gap-16">
+                        <div className="rise-in">
+                            <p className="font-mono text-[11px] text-knotic-muted mb-6">
+                                CV and job description
+                            </p>
+                            <h1 className="text-[2.5rem] leading-[1.03] sm:text-5xl lg:text-[3.5rem] font-medium tracking-[-0.04em] text-knotic-text max-w-[16ch] text-balance">
+                                See how your CV matches a job.
+                            </h1>
+                            <p className="mt-6 text-[15px] md:text-base leading-relaxed text-knotic-muted max-w-[42ch] text-pretty">
+                                Upload a CV. Paste a job description. Get a score and the
+                                missing keywords.
+                            </p>
 
-                {/* Product mock */}
-                <div className="max-w-3xl mx-auto mt-16 md:mt-20 rise-in" style={{ animationDelay: '150ms' }}>
-                    <div className="rounded-xl border border-knotic-border bg-knotic-card overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-                        {/* Window chrome */}
-                        <div className="flex items-center gap-1.5 px-4 h-10 border-b border-knotic-border">
-                            <span className="w-2.5 h-2.5 rounded-full bg-knotic-border" />
-                            <span className="w-2.5 h-2.5 rounded-full bg-knotic-border" />
-                            <span className="w-2.5 h-2.5 rounded-full bg-knotic-border" />
-                        </div>
-                        {/* Mock content */}
-                        <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] divide-y sm:divide-y-0 sm:divide-x divide-knotic-border">
-                            {/* Mini sidebar */}
-                            <div className="p-4 hidden sm:block">
-                                {['Dashboard', 'Jobs', 'Resume', 'Settings'].map((item, i) => (
-                                    <div
-                                        key={item}
-                                        className={`text-xs px-2 py-1.5 rounded-md mb-1 ${i === 0 ? 'bg-knotic-subtle text-knotic-text font-medium' : 'text-knotic-muted'}`}
-                                    >
-                                        {item}
-                                    </div>
-                                ))}
+                            <div className="mt-9 flex flex-col sm:flex-row sm:items-center gap-3">
+                                <Link to="/register" className="group btn-primary !h-11 !px-5 !text-[15px] w-full sm:w-auto">
+                                    Create free account
+                                    <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" strokeWidth={1.75} />
+                                </Link>
+                                <a href="#report" className="btn-secondary !h-11 !px-5 !text-[15px] w-full sm:w-auto">
+                                    See a sample report
+                                </a>
                             </div>
-                            {/* Match panel */}
-                            <div className="p-6">
-                                <div className="flex items-start justify-between mb-5">
-                                    <div>
-                                        <p className="eyebrow mb-1.5">Match score</p>
-                                        <p className="text-3xl font-semibold tracking-tight text-knotic-text">87%</p>
+
+                            <p className="mt-5 text-[13px] text-knotic-muted">
+                                Free plan: 3 job analyses a month.
+                            </p>
+                        </div>
+
+                        {/* Hero report — real fields, illustrative values */}
+                        <div className="rise-in" style={{ animationDelay: '120ms' }}>
+                            <div className="rounded-xl border border-knotic-border bg-knotic-card overflow-hidden">
+                                <div className="flex items-center justify-between gap-3 px-5 h-12 border-b border-knotic-border">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <FileText className="w-3.5 h-3.5 text-knotic-muted shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                                        <span className="text-[13px] font-medium text-knotic-text truncate">
+                                            Senior Frontend Engineer
+                                        </span>
                                     </div>
-                                    <div className="flex gap-1 items-end h-12" aria-hidden="true">
-                                        {[35, 55, 40, 70, 60, 87].map((h, i) => (
-                                            <span
-                                                key={i}
-                                                className={`w-2 rounded-sm ${i === 5 ? 'bg-knotic-accent' : 'bg-knotic-border'}`}
-                                                style={{ height: `${h}%` }}
-                                            />
-                                        ))}
+                                    <span className="font-mono text-[11px] text-knotic-muted shrink-0">Northwind</span>
+                                </div>
+
+                                <div className="p-5">
+                                    <div className="flex items-center gap-5">
+                                        <ScoreGauge score={74} size="md" color="text-knotic-text" />
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-medium text-knotic-text">Strong match</p>
+                                            <p className="mt-1 text-[13px] text-knotic-muted">
+                                                Likely to pass ATS filters
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-6 space-y-4">
+                                        <div>
+                                            <p className="font-mono text-[11px] text-knotic-muted mb-2">found in CV</p>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                <Chip>React</Chip>
+                                                <Chip>TypeScript</Chip>
+                                                <Chip>REST APIs</Chip>
+                                                <Chip>Node.js</Chip>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <p className="font-mono text-[11px] text-knotic-muted mb-2">missing</p>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                <Chip kind="missing">Docker</Chip>
+                                                <Chip kind="missing">AWS</Chip>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="space-y-3">
-                                    <div className="flex items-center justify-between text-xs">
-                                        <span className="text-knotic-muted">React, TypeScript, REST APIs</span>
-                                        <span className="text-knotic-success font-medium">Matched</span>
-                                    </div>
-                                    <div className="h-1.5 rounded-full bg-knotic-subtle overflow-hidden">
-                                        <div className="h-full w-[87%] bg-knotic-success/70 rounded-full" />
-                                    </div>
-                                    <div className="flex items-center justify-between text-xs">
-                                        <span className="text-knotic-muted">Docker, AWS</span>
-                                        <span className="text-knotic-warning font-medium">Missing</span>
-                                    </div>
-                                    <div className="h-1.5 rounded-full bg-knotic-subtle overflow-hidden">
-                                        <div className="h-full w-[13%] bg-knotic-warning/70 rounded-full" />
-                                    </div>
+
+                                <div className="px-5 py-3 border-t border-knotic-border">
+                                    <p className="font-mono text-[11px] text-knotic-muted tabular-nums">
+                                        skills 40 · exp 25 · edu 15 · quality 15 · format 5
+                                    </p>
                                 </div>
                             </div>
+                            <p className="mt-3 text-[13px] text-knotic-muted">Sample data.</p>
                         </div>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            {/* ─── FEATURES ─── */}
-            <section id="features" className="py-20 md:py-28 px-6">
-                <div className="max-w-6xl mx-auto">
-                    <div className="max-w-xl mb-12 md:mb-16">
-                        <p className="eyebrow mb-4">Features</p>
-                        <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-knotic-text mb-4">
-                            Everything you need to land the interview.
-                        </h2>
-                        <p className="text-knotic-muted leading-relaxed">
-                            CV management, gap analysis, and application tracking — nothing more, nothing less.
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-knotic-border rounded-xl border border-knotic-border overflow-hidden">
-                        {features.map((feature, i) => (
-                            <div key={feature.title} className="bg-knotic-bg">
-                                <FeatureCard {...feature} delay={i * 80} />
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* ─── HOW IT WORKS ─── */}
-            <section className="py-20 md:py-28 px-6 border-t border-knotic-border">
-                <div className="max-w-6xl mx-auto">
-                    <div className="max-w-xl mb-12 md:mb-16">
-                        <p className="eyebrow mb-4">How it works</p>
-                        <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-knotic-text">
-                            Three steps to a stronger CV.
-                        </h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8">
-                        {steps.map((step, i) => (
-                            <StepCard key={step.title} number={i + 1} {...step} delay={i * 120} />
-                        ))}
-                    </div>
-                </div>
-              </section>
-
-            {/* ─── STATS STRIP ─── */}
-            <section className="border-t border-knotic-border">
-                <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-knotic-border">
-                    {[
-                        { value: '100%', label: 'Free to use' },
-                        { value: '5', label: 'Pipeline stages' },
-                        { value: 'Unlimited', label: 'Jobs & resumes' },
-                    ].map(({ value, label }) => (
-                        <div key={label} className="py-10 text-center">
-                            <p className="text-2xl font-semibold tracking-tight text-knotic-text mb-1">{value}</p>
-                            <p className="text-sm text-knotic-muted">{label}</p>
+                {/* ─── 01 WORKSPACE ─── */}
+                <section className="px-6 py-16 md:py-24 border-t border-knotic-border">
+                    <div className="max-w-[1120px] mx-auto grid gap-12 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:gap-20">
+                        <div>
+                            <SectionHead
+                                id="workspace"
+                                index="01"
+                                title="What it does."
+                            />
                         </div>
-                    ))}
-                </div>
-            </section>
 
-            {/* ─── WHY KNOTIC ─── */}
-            <section className="py-20 md:py-28 px-6 border-t border-knotic-border">
-                <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-14 lg:gap-20 items-center">
-                    <div>
-                        <p className="eyebrow mb-4">Why Knotic Sense</p>
-                        <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-knotic-text mb-5 leading-tight">
-                            Stop guessing. See the gaps.
-                        </h2>
-                        <p className="text-knotic-muted leading-relaxed mb-8">
-                            Most applicants never learn why their CV gets filtered out. Knotic Sense compares it against any job description — showing missing keywords, skill gaps, and exactly what to add before you hit "Apply."
-                        </p>
-                        <ul className="space-y-3.5">
-                            {[
-                                'ATS readiness score before you apply',
-                                'AI-suggested job roles based on your CV',
-                                'Missing keywords and skill gaps, instantly',
-                            ].map((point) => (
-                                <li key={point} className="flex items-start gap-3 text-sm text-knotic-text">
-                                    <Check className="w-4 h-4 text-knotic-accent mt-0.5 shrink-0" strokeWidth={2} />
-                                    {point}
+                        <ul className="border-t border-knotic-border">
+                            {capabilities.map(({ icon: Icon, title, body }) => (
+                                <li
+                                    key={title}
+                                    className="grid grid-cols-[20px_minmax(0,1fr)] sm:grid-cols-[20px_170px_minmax(0,1fr)] gap-x-4 gap-y-1 py-6 border-b border-knotic-border"
+                                >
+                                    {createElement(Icon, {
+                                        className: 'w-4 h-4 text-knotic-muted mt-0.5',
+                                        strokeWidth: 1.5,
+                                        'aria-hidden': true,
+                                    })}
+                                    <h3 className="text-sm font-medium text-knotic-text">{title}</h3>
+                                    <p className="text-[13px] leading-relaxed text-knotic-muted col-start-2 sm:col-start-3 sm:mt-0">
+                                        {body}
+                                    </p>
                                 </li>
                             ))}
                         </ul>
                     </div>
+                </section>
 
-                    {/* Mock report card */}
-                    <div className="rounded-xl border border-knotic-border bg-knotic-card p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-                        <div className="flex items-baseline justify-between pb-5 border-b border-knotic-border mb-5">
-                            <p className="text-sm font-medium text-knotic-text">Senior Frontend Engineer</p>
-                            <p className="text-sm font-semibold tabular-nums text-knotic-text">87%</p>
-                        </div>
-
-                        <p className="eyebrow mb-3">Found in your CV</p>
-                        <div className="flex flex-wrap gap-2 mb-6">
-                            {['React', 'Node.js', 'MongoDB', 'REST API', 'TypeScript'].map(kw => (
-                                <span key={kw} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-knotic-subtle text-xs text-knotic-text">
-                                    <Check className="w-3 h-3 text-knotic-success" strokeWidth={2.5} />
-                                    {kw}
-                                </span>
-                            ))}
-                        </div>
-
-                        <p className="eyebrow mb-3">Missing from your CV</p>
-                        <div className="flex flex-wrap gap-2">
-                            {['Docker', 'AWS'].map(kw => (
-                                <span key={kw} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-dashed border-knotic-warning/50 text-xs text-knotic-warning">
-                                    {kw}
-                                </span>
+                {/* ─── 02 STEPS ─── */}
+                <section className="px-6 py-16 md:py-24 border-t border-knotic-border">
+                    <div className="max-w-[1120px] mx-auto">
+                        <SectionHead index="02" title="How it works." />
+                        <div className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
+                            {steps.map((step, i) => (
+                                <div key={step.title} className="pt-5 border-t border-knotic-border">
+                                    <span className="font-mono text-[11px] text-knotic-muted">
+                                        {String(i + 1).padStart(2, '0')}
+                                    </span>
+                                    <h3 className="mt-3 text-sm font-medium text-knotic-text">{step.title}</h3>
+                                    <p className="mt-2 text-[13px] leading-relaxed text-knotic-muted">{step.body}</p>
+                                </div>
                             ))}
                         </div>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            {/* ─── TECHNOLOGY ─── */}
-            <section className="py-20 md:py-28 px-6 border-t border-knotic-border">
-                <div className="max-w-6xl mx-auto">
-                    <div className="max-w-xl mb-12 md:mb-16">
-                        <p className="eyebrow mb-4">Under the hood</p>
-                        <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-knotic-text mb-4">
-                            Built for accuracy and speed.
-                        </h2>
-                        <p className="text-knotic-muted leading-relaxed">
-                            A modern stack and deterministic scoring — realistic results you can trust.
-                        </p>
-                    </div>
+                {/* ─── 03 SAMPLE REPORT ─── */}
+                <section className="px-6 py-16 md:py-24 border-t border-knotic-border">
+                    <div className="max-w-[1120px] mx-auto">
+                        <SectionHead
+                            id="report"
+                            index="03"
+                            title="The report."
+                        />
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-knotic-border rounded-xl border border-knotic-border overflow-hidden">
-                        {[
-                            {
-                                title: 'Modern architecture',
-                                description: 'Built on the MERN stack with a custom lightweight design system — fast, responsive, and consistent across devices.',
-                            },
-                            {
-                                title: 'Deterministic scoring',
-                                description: 'The ATS algorithm normalizes text, prevents keyword stuffing, and evaluates experience and degree relevance strictly.',
-                            },
-                            {
-                                title: 'Structured PDF extraction',
-                                description: 'Resumes are parsed instantly and organized by Gemini into precise skills, experience timelines, and education history.',
-                            },
-                            {
-                                title: 'Zero-hallucination design',
-                                description: 'Keyword extraction is decoupled from semantic analysis, so your score reflects your real experience — not AI fabrication.',
-                            },
-                        ].map((item) => (
-                            <div key={item.title} className="bg-knotic-bg p-8">
-                                <h3 className="text-[15px] font-semibold text-knotic-text mb-2">{item.title}</h3>
-                                <p className="text-sm text-knotic-muted leading-relaxed">{item.description}</p>
+                        <div className="mt-12 rounded-xl border border-knotic-border bg-knotic-card overflow-hidden">
+                            <div className="flex flex-wrap items-center justify-between gap-3 px-5 md:px-7 py-4 border-b border-knotic-border">
+                                <div className="min-w-0">
+                                    <p className="text-sm font-medium text-knotic-text">Senior Frontend Engineer</p>
+                                    <p className="text-[13px] text-knotic-muted mt-0.5">Northwind · Remote</p>
+                                </div>
+                                <span className="font-mono text-[11px] text-knotic-muted">sample report</span>
                             </div>
-                        ))}
-                    </div>
-                </div>
-            </section>
 
-            {/* ─── FINAL CTA ─── */}
-            <section className="py-24 md:py-32 px-6 border-t border-knotic-border">
-                <div className="max-w-2xl mx-auto text-center">
-                    <h2 className="text-3xl md:text-5xl font-semibold tracking-tight text-knotic-text mb-5">
-                        Ready to optimize your CV?
-                    </h2>
-                    <p className="text-knotic-muted text-lg max-w-md mx-auto mb-10 leading-relaxed">
-                        Upload your CV, paste a job description, and discover exactly what to improve.
-                    </p>
-                    <Link
-                        to="/register"
-                        className="group inline-flex btn-primary !h-11 !px-7 !text-[15px]"
-                    >
-                        Create free account
-                        <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                    </Link>
-                </div>
-            </section>
+                            <div className="grid lg:grid-cols-[280px_minmax(0,1fr)]">
+                                {/* Left rail */}
+                                <div className="p-6 md:p-7 lg:border-r border-knotic-border border-b lg:border-b-0">
+                                    <div className="flex flex-col items-center">
+                                        <ScoreGauge score={74} size="lg" color="text-knotic-text" />
+                                        <p className="mt-4 text-sm font-medium text-knotic-text">Strong</p>
+                                        <p className="mt-1 text-center text-[13px] text-knotic-muted">
+                                            Likely to pass ATS filters
+                                        </p>
+                                    </div>
+
+                                    <div className="mt-7 pt-5 border-t border-knotic-border space-y-3">
+                                        {[
+                                            ['Keywords', 78],
+                                            ['Skills', 81],
+                                            ['Experience', 70],
+                                            ['Education', 75],
+                                            ['Format', 86],
+                                        ].map(([label, value]) => (
+                                            <div key={label} className="grid grid-cols-[72px_1fr_32px] items-center gap-3">
+                                                <span className="text-[13px] text-knotic-muted">{label}</span>
+                                                <div className="h-1 rounded-full bg-knotic-subtle overflow-hidden">
+                                                    <div
+                                                        className="h-full rounded-full bg-knotic-text/40"
+                                                        style={{ width: `${value}%` }}
+                                                    />
+                                                </div>
+                                                <span className="font-mono text-[11px] tabular-nums text-knotic-muted text-right">
+                                                    {value}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Body */}
+                                <div className="p-6 md:p-7">
+                                    <div className="grid sm:grid-cols-2 gap-8">
+                                        <div>
+                                            <p className="font-mono text-[11px] text-knotic-muted mb-3">found in CV</p>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {['React', 'TypeScript', 'REST APIs', 'Node.js', 'Jest', 'CSS'].map((k) => (
+                                                    <Chip key={k}>{k}</Chip>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <p className="font-mono text-[11px] text-knotic-muted mb-3">missing</p>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {['Docker', 'AWS', 'GraphQL'].map((k) => (
+                                                    <Chip key={k} kind="missing">{k}</Chip>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-8 pt-6 border-t border-knotic-border">
+                                        <p className="font-mono text-[11px] text-knotic-muted mb-3">suggested roles</p>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {['Frontend Engineer', 'Full-stack Engineer', 'UI Engineer'].map((r) => (
+                                                <span
+                                                    key={r}
+                                                    className="rounded-md bg-knotic-subtle px-2 py-1 text-[13px] text-knotic-text"
+                                                >
+                                                    {r}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-8 pt-6 border-t border-knotic-border">
+                                        <p className="font-mono text-[11px] text-knotic-muted mb-4">rewrite</p>
+                                        <div className="space-y-3">
+                                            <div className="grid grid-cols-[16px_minmax(0,1fr)] gap-3">
+                                                <span className="font-mono text-[11px] text-knotic-muted mt-0.5">-</span>
+                                                <p className="text-[13px] leading-relaxed text-knotic-muted line-through decoration-knotic-border">
+                                                    Responsible for the frontend.
+                                                </p>
+                                            </div>
+                                            <div className="grid grid-cols-[16px_minmax(0,1fr)] gap-3">
+                                                <span className="font-mono text-[11px] text-knotic-muted mt-0.5">+</span>
+                                                <p className="text-[13px] leading-relaxed text-knotic-text">
+                                                    Rebuilt checkout in React and TypeScript.
+                                                    First load 40% faster.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="px-5 md:px-7 py-3 border-t border-knotic-border">
+                                <p className="text-[13px] text-knotic-muted">Sample data.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* ─── 04 PIPELINE ─── */}
+                <section className="px-6 py-16 md:py-24 border-t border-knotic-border">
+                    <div className="max-w-[1120px] mx-auto grid gap-12 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:gap-20">
+                        <div>
+                            <SectionHead
+                                id="pipeline"
+                                index="04"
+                                title="The pipeline."
+                                lede="Five fixed stages."
+                            />
+                        </div>
+
+                        <div className="self-start">
+                            <div className="hidden sm:grid grid-cols-[1.4fr_1fr_104px_84px] gap-x-6 px-1 pb-2 border-b border-knotic-border">
+                                <span className="font-mono text-[11px] text-knotic-muted">company</span>
+                                <span className="font-mono text-[11px] text-knotic-muted">role</span>
+                                <span className="font-mono text-[11px] text-knotic-muted">stage</span>
+                                <span className="font-mono text-[11px] text-knotic-muted text-right">match</span>
+                            </div>
+                            <div className="border-t sm:border-t-0 border-knotic-border">
+                                {pipeline.map((job) => (
+                                    <PipelineRow key={job.company} {...job} />
+                                ))}
+                            </div>
+                            <p className="mt-3 text-[13px] text-knotic-muted">Sample rows.</p>
+                        </div>
+                    </div>
+                </section>
+
+                {/* ─── 05 SCORING ─── */}
+                <section className="px-6 py-16 md:py-24 border-t border-knotic-border">
+                    <div className="max-w-[1120px] mx-auto grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-20">
+                        <div>
+                            <SectionHead
+                                id="scoring"
+                                index="05"
+                                title="How the score works."
+                                lede="Five weights. No curve."
+                            />
+
+                            <div className="mt-10 border-t border-knotic-border">
+                                {weights.map((w) => (
+                                    <WeightRow key={w.label} {...w} />
+                                ))}
+                            </div>
+                        </div>
+
+                        <aside className="self-start rounded-xl border border-knotic-border bg-knotic-card p-6 md:p-7">
+                            <p className="font-mono text-[11px] text-knotic-muted mb-4">model use</p>
+                            <ul className="space-y-4">
+                                <li className="grid grid-cols-[16px_minmax(0,1fr)] gap-3">
+                                    <Check className="w-3.5 h-3.5 mt-1 text-knotic-muted" strokeWidth={1.75} aria-hidden="true" />
+                                    <p className="text-[13px] text-knotic-muted">
+                                        Parsing the PDF.
+                                    </p>
+                                </li>
+                                <li className="grid grid-cols-[16px_minmax(0,1fr)] gap-3">
+                                    <Check className="w-3.5 h-3.5 mt-1 text-knotic-muted" strokeWidth={1.75} aria-hidden="true" />
+                                    <p className="text-[13px] text-knotic-muted">
+                                        Writing the feedback.
+                                    </p>
+                                </li>
+                            </ul>
+                            <ul className="mt-4 space-y-4">
+                                <li className="grid grid-cols-[16px_minmax(0,1fr)] gap-3">
+                                    <X className="w-3.5 h-3.5 mt-1 text-knotic-muted" strokeWidth={1.75} aria-hidden="true" />
+                                    <p className="text-[13px] text-knotic-muted">
+                                        The match score. No model.
+                                    </p>
+                                </li>
+                            </ul>
+                            <p className="mt-5 pt-5 border-t border-knotic-border text-[13px] text-knotic-muted">
+                                Same inputs, same score.
+                            </p>
+                        </aside>
+                    </div>
+                </section>
+
+                {/* ─── 06 LIMITS ─── */}
+                <section className="px-6 py-16 md:py-24 border-t border-knotic-border">
+                    <div className="max-w-[1120px] mx-auto grid gap-12 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:gap-20">
+                        <div>
+                            <SectionHead
+                                id="limits"
+                                index="06"
+                                title="Limits."
+                                lede="Know these before uploading anything."
+                            />
+                        </div>
+
+                        <div className="border-t border-knotic-border">
+                            {limits.map((item) => (
+                                <details key={item.q} className="group border-b border-knotic-border">
+                                    <summary className="flex items-center justify-between gap-4 py-4 cursor-pointer list-none text-sm text-knotic-text [&::-webkit-details-marker]:hidden">
+                                        {item.q}
+                                        <span
+                                            className="font-mono text-[13px] text-knotic-muted transition-transform duration-150 group-open:rotate-45"
+                                            aria-hidden="true"
+                                        >
+                                            +
+                                        </span>
+                                    </summary>
+                                    <p className="pb-5 pr-8 text-[13px] leading-relaxed text-knotic-muted max-w-[62ch]">
+                                        {item.a}
+                                    </p>
+                                </details>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+
+                {/* ─── CTA ─── */}
+                <section className="px-6 py-20 md:py-28 border-t border-knotic-border">
+                    <div className="max-w-[1120px] mx-auto grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                        <div>
+                            <h2 className="text-[1.75rem] md:text-4xl font-medium tracking-[-0.03em] text-knotic-text max-w-[24ch] text-balance">
+                                Score a CV in a minute.
+                            </h2>
+                            <p className="mt-4 text-[15px] leading-relaxed text-knotic-muted max-w-[52ch]">
+                                One PDF, one job description, one score.
+                            </p>
+                        </div>
+                        <div className="flex flex-col sm:flex-row md:flex-col items-stretch gap-3 md:w-[220px]">
+                            <Link to="/register" className="group btn-primary !h-11 !px-5 !text-[15px] w-full">
+                                Create free account
+                                <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" strokeWidth={1.75} />
+                            </Link>
+                            <a href="#report" className="btn-secondary !h-11 !px-5 !text-[15px] w-full">
+                                Sample report
+                            </a>
+                        </div>
+                    </div>
+                </section>
+            </main>
 
             {/* ─── FOOTER ─── */}
-            <footer className="border-t border-knotic-border py-8 px-6">
-                <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded bg-knotic-text text-knotic-bg flex items-center justify-center text-[11px] font-bold">K</span>
-                        <p className="text-sm text-knotic-muted">
+            <footer className="border-t border-knotic-border px-6 py-8">
+                <div className="max-w-[1120px] mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                        <span className="w-5 h-5 rounded bg-knotic-text text-knotic-bg flex items-center justify-center text-[11px] font-semibold">
+                            K
+                        </span>
+                        <p className="text-[13px] text-knotic-muted">
                             © {new Date().getFullYear()} Knotic Sense · Built by{' '}
                             <a
                                 href="https://github.com/Hamdayrabby"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-knotic-text hover:text-knotic-accent transition-colors"
+                                className="text-knotic-text hover:underline"
                             >
                                 Hamday Rabby
                             </a>
                         </p>
                     </div>
-                    <a
-                        href="https://github.com/Hamdayrabby/knotic_Sense"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-2 text-knotic-muted hover:text-knotic-text transition-colors text-sm"
-                    >
-                        <Github className="w-4 h-4" strokeWidth={1.75} />
-                        GitHub
-                    </a>
+                    <div className="flex items-center gap-5">
+                        <a
+                            href="#limits"
+                            className="text-[13px] text-knotic-muted hover:text-knotic-text transition-colors"
+                        >
+                            Limits
+                        </a>
+                        <a
+                            href="https://github.com/Hamdayrabby/knotic_Sense"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 text-[13px] text-knotic-muted hover:text-knotic-text transition-colors"
+                        >
+                            <Github className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                            GitHub
+                        </a>
+                    </div>
                 </div>
             </footer>
         </div>

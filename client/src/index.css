@@ -66,6 +66,8 @@
 
 /* Theme map for Tailwind utilities */
 @theme {
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-knotic-bg: var(--knotic-bg);
   --color-knotic-card: var(--knotic-card);
   --color-knotic-subtle: var(--knotic-subtle);
